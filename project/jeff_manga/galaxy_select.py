@@ -45,13 +45,26 @@ def rotation_candidates(df, color_min=2, color_max=3.5, mass_min=9.5, mass_max=1
     """
     blue = select_galaxies(df, color_min, color_max, mass_min, mass_max)
 
-    # TODO(human):
-    #   1. keep tilted disks: 0.35 < nsa_elpetro_ba < 0.85
-    #   2. keep good data: drp3qual == 0, and nsa_z > 0
-    #   3. sort: ifudesignsize largest first, then |ba - 0.5| smallest first
-    #   4. return the sorted DataFrame
-    raise NotImplementedError("fill in the rotation-curve cuts")
+        #keep tilted disks with good data and positive redshifts.
+    good = (
+        (blue['nsa_elpetro_ba'] > 0.35)
+        & (blue['nsa_elpetro_ba'] < 0.85)
+        & (blue['drp3qual'] == 0)
+        & (blue['nsa_z'] > 0)
+    )
+    candidates = blue[good].copy()
 
+    #measure how close each axis ratio is to 0.5.
+    candidates['ba_distance'] = (candidates['nsa_elpetro_ba'] - 0.5).abs()
+
+    #sort by largest ifu first, then axis ratio closest to 0.5.
+    candidates = candidates.sort_values(
+        ['ifudesignsize', 'ba_distance'],
+        ascending=[False, True]
+    )
+
+    #remove the sorting column and return the ranked candidates.
+    return candidates.drop(columns='ba_distance')
 
 if __name__ == "__main__":
     import pandas as pd
