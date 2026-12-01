@@ -14,6 +14,10 @@ def initial_guesses(x, y, v, ba):
     ba   : catalog axis ratio b/a (nsa_elpetro_ba)
     """
 
+    #stop if the catalog axis ratio is missing or impossible.
+    if not np.isfinite(ba) or not (0 < ba <= 1):
+        raise ValueError(f"Invalid axis ratio b/a = {ba}; expected 0 < b/a <= 1.")
+
     #estimate inclination from the axis ratio of a tilted circular disk.
     inc = np.degrees(np.arccos(ba))
 
