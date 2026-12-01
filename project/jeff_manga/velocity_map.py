@@ -20,7 +20,20 @@ CATALOG_FILE = MANGA_DIR / "drpall-v3_1_1.fits"
 FIG_DIR = HERE / "figures"
 
 #use H-alpha's vacuum wavelength, in angstroms.
+#H-alpha is light from hydrogen when its electron drops from level 3 to level 2.
+#it is strongest where young, hot stars ionize the gas around them.
 HALPHA = 6564.632
+
+#[N II] is ionized nitrogen (N+, nitrogen missing one electron).
+#the square brackets mean a "forbidden" line: a slow transition that only
+#shows up in very thin gas, like the gas between stars.
+#[N II] comes from the same gas as H-alpha, so it has the same velocity
+#and its two lines always sit about 15 and 21 Å on either side of H-alpha.
+#the 6585 line is always about 3 times stronger than the 6550 line.
+#in galaxy centres [N II] 6585 can be brighter than H-alpha, so it must
+#stay outside the H-alpha search window (vacuum wavelengths, angstroms).
+NII_BLUE = 6549.86
+NII_RED = 6585.27
 
 #get the speed of light in kilometers per second.
 C_KMS = c.to("km/s").value
@@ -118,6 +131,7 @@ def measure_velocities(flux, ivar, wave, z, snr_min=5):
     wave_rest = wave / (1 + z)
 
     #search within 10 angstroms on either side of H-alpha.
+    #the [N II] lines are 15 and 21 Å away, so they fall outside this window.
     line_region = np.abs(wave_rest - HALPHA) <= 10
 
     #select nearby background regions that avoid other emission lines.
@@ -278,25 +292,46 @@ def plot_reconstructed_image(flux, plateifu):
 
 
 '''
-Save the central spaxel's spectrum, with a zoom on H-alpha and [N II].
-Checks that H-alpha appears where the catalog redshift z predicts.
+Save the spectrum of the spaxel with the strongest H-alpha emission, with a
+zoom on H-alpha and [N II]. Checks that the emission lines appear where the
+redshift z and that spaxel's measured velocity predict.
 flux is the masked cube; wave is the observed wavelength in angstroms.
+v is the 2-D velocity map from measure_velocities (km/s, NaN where rejected).
 '''
-def plot_halpha_spectrum(flux, wave, z, plateifu):
+def plot_halpha_spectrum(flux, wave, z, v, plateifu):
 
-    #predict where H-alpha appears in the observed spectrum.
-    halpha_observed = HALPHA * (1 + z)
+    #CHANGE: use the strongest H-alpha spaxel instead of the central spaxel.
+    #galaxy centres often show H-alpha in absorption from old stars,
+    #so the central spaxel may have no H-alpha emission line at all.
+    wave_rest = wave / (1 + z)
+    line_region = np.abs(wave_rest - HALPHA) <= 10
+    continuum_region = (
+        ((wave_rest >= HALPHA - 45) & (wave_rest <= HALPHA - 30))
+        | ((wave_rest >= HALPHA + 35) & (wave_rest <= HALPHA + 50))
+    )
 
-    #select all wavelengths at the middle pixel.
-    nwave, ny, nx = flux.shape
-    central_spectrum = flux[:, ny // 2, nx // 2]
+    #height of the H-alpha peak above the background, in every spaxel.
+    continuum = np.ma.median(flux[continuum_region], axis=0)
+    line_height = (np.ma.max(flux[line_region], axis=0) - continuum).filled(np.nan)
+
+    #only consider spaxels that passed the velocity measurement.
+    line_height[~np.isfinite(v)] = np.nan
+    row, col = np.unravel_index(np.nanargmax(line_height), line_height.shape)
+    spectrum = flux[:, row, col]
+
+    #CHANGE: shift the expected lines by this spaxel's velocity,
+    #since rotation moves the lines away from the galaxy's redshift.
+    shift = (1 + z) * (1 + v[row, col] / C_KMS)
+
+    #predict where H-alpha appears in this spaxel's observed spectrum.
+    halpha_observed = HALPHA * shift
 
     #create one plot for the full spectrum and one for a closer view.
     fig, axes = plt.subplots(2, 1, figsize=(10, 7))
 
     #draw the same spectrum in both plots.
     for ax in axes:
-        ax.step(wave, central_spectrum, where="mid", label="Central spaxel")
+        ax.step(wave, spectrum, where="mid", label=f"Spaxel ({col}, {row})")
 
         #mark the predicted H-alpha wavelength.
         ax.axvline(halpha_observed, color="red", linestyle="--", label="Expected H-alpha")
@@ -307,15 +342,16 @@ def plot_halpha_spectrum(flux, wave, z, plateifu):
         ax.legend()
 
     #label the full spectrum.
-    axes[0].set_title(f"Central spectrum: {plateifu}")
+    axes[0].set_title(f"Strongest H-alpha spaxel: {plateifu}, v = {v[row, col]:.0f} km/s")
 
     #zoom the second plot to the region around H-alpha.
     axes[1].set_xlim(halpha_observed - 50, halpha_observed + 50)
 
-    #mark the [N II] lines on either side of H-alpha (vacuum, Å).
-    for i, nii in enumerate((6549.86, 6585.27)):
+    #mark the two [N II] lines, shifted the same way as H-alpha.
+    #they share the gas's velocity, so all three lines should line up at once.
+    for i, nii in enumerate((NII_BLUE, NII_RED)):
         axes[1].axvline(
-            nii * (1 + z),
+            nii * shift,
             color="gray",
             linestyle=":",
             label="[N II]" if i == 0 else None
@@ -326,7 +362,7 @@ def plot_halpha_spectrum(flux, wave, z, plateifu):
 
     #rescale y to the flux inside the zoom window.
     zoom = np.abs(wave - halpha_observed) < 50
-    zoom_flux = central_spectrum[zoom].compressed()
+    zoom_flux = spectrum[zoom].compressed()
     pad = 0.05 * (zoom_flux.max() - zoom_flux.min())
     axes[1].set_ylim(zoom_flux.min() - pad, zoom_flux.max() + pad)
     axes[1].set_title("H-alpha region")

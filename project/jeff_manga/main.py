@@ -201,14 +201,16 @@ def run(plateifu):
 
     # ---------- velocity map ----------
 
-    #load the cube and save an image and the central spectrum as checks.
+    #load the cube and save an image of the galaxy as a check.
     flux, ivar, wave = velocity_map.load_cube(plateifu)
     velocity_map.plot_reconstructed_image(flux, plateifu)
-    velocity_map.plot_halpha_spectrum(flux, wave, z, plateifu)
 
     #measure the H-alpha velocity in each spaxel.
     x, y, v, ve = velocity_map.measure_velocities(flux, ivar, wave, z)
     velocity_map.plot_velocity_map(v, ve, plateifu)
+
+    #check that the lines in the strongest H-alpha spaxel sit where its velocity predicts.
+    velocity_map.plot_halpha_spectrum(flux, wave, z, v, plateifu)
 
     #keep only spaxels with valid velocities, as 1-D arrays.
     x, y, v, ve = velocity_map.valid_spaxels(x, y, v, ve)
