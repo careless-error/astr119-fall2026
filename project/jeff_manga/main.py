@@ -7,9 +7,9 @@ Usage (from any folder):
 
 Steps:
     1. pick a galaxy        (galaxy selection + results file, below)
-    2. velocity map         (velocity_map.py  <- notebook 1)
-    3. velocity-field fit   (base_curve.py    <- notebook 2)
-    4. disk vs disk + halo  (disk_vs_halo.py  <- notebook 3)
+    2. velocity map         (velocity_map.py)
+    3. velocity-field fit   (base_curve.py)
+    4. disk vs disk + halo  (disk_vs_halo.py)
     5. check, then save     (checks + results file, below)
 """
 
@@ -199,10 +199,14 @@ def run(plateifu):
     #read the redshift, stellar mass, and axis ratio from the catalog.
     z, mass_catalog, ba = velocity_map.catalog_values(plateifu)
 
-    # ---------- notebook 1: velocity map ----------
+    # ---------- velocity map ----------
 
-    #load the cube and measure the H-alpha velocity in each spaxel.
+    #load the cube and save an image and the central spectrum as checks.
     flux, ivar, wave = velocity_map.load_cube(plateifu)
+    velocity_map.plot_reconstructed_image(flux, plateifu)
+    velocity_map.plot_halpha_spectrum(flux, wave, z, plateifu)
+
+    #measure the H-alpha velocity in each spaxel.
     x, y, v, ve = velocity_map.measure_velocities(flux, ivar, wave, z)
     velocity_map.plot_velocity_map(v, ve, plateifu)
 
@@ -215,7 +219,7 @@ def run(plateifu):
         row.update(status="skipped", flags=";".join(flags))
         return row
 
-    # ---------- notebook 2: velocity-field fit ----------
+    # ---------- velocity-field fit ----------
 
     #fit the disk geometry and extract speeds near the major axis.
     vf, best_par = base_curve.fit_velocity_field(x, y, v, ve, ba)
@@ -231,7 +235,7 @@ def run(plateifu):
         row.update(status="skipped", flags=";".join(flags))
         return row
 
-    # ---------- notebook 3: disk vs disk + halo ----------
+    # ---------- disk vs disk + halo ----------
 
     #convert radii to kpc and the catalog mass to solar masses.
     r_kpc, stellar_mass = disk_vs_halo.to_physical_units(r, z, mass_catalog)
@@ -243,7 +247,7 @@ def run(plateifu):
     # ---------- check the fit ----------
 
     #flag fits that need review by hand.
-    #CHANGE: assumes fit_models returns a dict of numbers that can go in the row.
+    #CHANGE: fit_models is expected to return a dict of numbers for the results row.
     flags = check_fit(fit)
     row.update(fit)
     row.update(status="needs review" if flags else "ok", flags=";".join(flags))
@@ -266,8 +270,8 @@ if __name__ == "__main__":
     print(f"Analyzing {plateifu}")
 
     #run the pipeline; record failures instead of crashing silently.
-    #CHANGE: an error is saved as status "error" so the galaxy isn't retried forever.
-    #delete its row from results.csv to try again after fixing the problem.
+    #save errors with status "error" so the galaxy is not picked again.
+    #removing its row from results.csv allows it to be run again.
     try:
         row = run(plateifu)
     except Exception as err:

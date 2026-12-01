@@ -1,6 +1,8 @@
-"""Notebook 1 as functions: load a MaNGA cube, find H-alpha, and measure velocities.
+"""
+Load a MaNGA data cube, find H-alpha, and measure the gas velocity in each spaxel.
 
-Code moved from 01_velocity_map.ipynb.
+A spaxel ("spatial pixel") is one 0.5" x 0.5" position on the sky in the data
+cube; each spaxel has its own full spectrum, so each gives one velocity.
 """
 
 from pathlib import Path
@@ -10,8 +12,8 @@ import matplotlib.pyplot as plt
 from astropy.io import fits
 from astropy.constants import c
 
-#folders, found from this file so the script runs from any directory.
-#CHANGE: notebooks used "../manga" and "figures", which only work from jeff_manga/.
+#find folders from this file's location so the script runs from any directory.
+#CHANGE: paths no longer depend on the folder the script is run from.
 HERE = Path(__file__).resolve().parent
 MANGA_DIR = HERE.parent / "manga"
 CATALOG_FILE = MANGA_DIR / "drpall-v3_1_1.fits"
@@ -25,7 +27,8 @@ C_KMS = c.to("km/s").value
 
 
 '''
-Path to the galaxy's LOGCUBE file (not committed, see .gitignore).
+Return the path to the galaxy's LOGCUBE file.
+The cube files are large and are not committed (see .gitignore).
 '''
 def cube_file(plateifu):
     return MANGA_DIR / f"manga-{plateifu}-LOGCUBE.fits"
@@ -33,11 +36,11 @@ def cube_file(plateifu):
 
 '''
 Return the galaxy's redshift, catalog stellar mass, and axis ratio b/a.
-
-CHANGE: notebooks 1 and 3 each had a copy of this lookup; it is now one
-function. NSA_ELPETRO_BA is new: initial_guesses() needs it.
 '''
 def catalog_values(plateifu):
+
+    #CHANGE: one catalog lookup for every value the pipeline needs.
+    #CHANGE: also reads the axis ratio b/a, used for the inclination guess.
     with fits.open(CATALOG_FILE) as hdul:
         catalog = hdul[1].data
 
@@ -237,10 +240,98 @@ def plot_velocity_map(v, ve, plateifu):
     fig.colorbar(im, ax=ax, label="Velocity relative to median (km/s)")
 
     #save the map.
-    #CHANGE: plt.show() became plt.close(fig) so a batch run doesn't stop at each plot.
+    #CHANGE: close the figure instead of showing it, so batch runs do not pause.
     fig.tight_layout()
     fig.savefig(FIG_DIR / f"velocity_map_{plateifu}.png", dpi=200)
     plt.close(fig)
 
-#CHANGE: the reconstructed-image and H-alpha-spectrum plots were left in
-#notebook 1. They are checks for a single galaxy, not pipeline steps.
+
+'''
+Save an image of the galaxy, made by averaging the cube over wavelength.
+flux is the masked cube, arranged as (wavelength, y, x).
+'''
+def plot_reconstructed_image(flux, plateifu):
+
+    #average over wavelength to make a two-dimensional image.
+    image = np.ma.mean(flux, axis=0)
+
+    #use valid values to choose a useful brightness range.
+    values = image.compressed()
+    vmin, vmax = np.percentile(values, [5, 99])
+
+    #create the figure and plotting area.
+    fig, ax = plt.subplots(figsize=(7, 6))
+
+    #display the image with the bottom row at the bottom.
+    im = ax.imshow(image, origin="lower", cmap="gray", vmin=vmin, vmax=vmax)
+
+    #label the image and its brightness scale.
+    ax.set_xlabel("x (pixels)")
+    ax.set_ylabel("y (pixels)")
+    ax.set_title(f"Reconstructed image: {plateifu}")
+    fig.colorbar(im, ax=ax, label="Mean flux")
+
+    #save the figure.
+    fig.tight_layout()
+    fig.savefig(FIG_DIR / f"reconstructed_image_{plateifu}.png", dpi=200)
+    plt.close(fig)
+
+
+'''
+Save the central spaxel's spectrum, with a zoom on H-alpha and [N II].
+Checks that H-alpha appears where the catalog redshift z predicts.
+flux is the masked cube; wave is the observed wavelength in angstroms.
+'''
+def plot_halpha_spectrum(flux, wave, z, plateifu):
+
+    #predict where H-alpha appears in the observed spectrum.
+    halpha_observed = HALPHA * (1 + z)
+
+    #select all wavelengths at the middle pixel.
+    nwave, ny, nx = flux.shape
+    central_spectrum = flux[:, ny // 2, nx // 2]
+
+    #create one plot for the full spectrum and one for a closer view.
+    fig, axes = plt.subplots(2, 1, figsize=(10, 7))
+
+    #draw the same spectrum in both plots.
+    for ax in axes:
+        ax.step(wave, central_spectrum, where="mid", label="Central spaxel")
+
+        #mark the predicted H-alpha wavelength.
+        ax.axvline(halpha_observed, color="red", linestyle="--", label="Expected H-alpha")
+
+        #label the axes and identify the plotted lines.
+        ax.set_xlabel("Observed wavelength (Å)")
+        ax.set_ylabel(r"Flux ($10^{-17}$ erg s$^{-1}$ cm$^{-2}$ Å$^{-1}$ spaxel$^{-1}$)")
+        ax.legend()
+
+    #label the full spectrum.
+    axes[0].set_title(f"Central spectrum: {plateifu}")
+
+    #zoom the second plot to the region around H-alpha.
+    axes[1].set_xlim(halpha_observed - 50, halpha_observed + 50)
+
+    #mark the [N II] lines on either side of H-alpha (vacuum, Å).
+    for i, nii in enumerate((6549.86, 6585.27)):
+        axes[1].axvline(
+            nii * (1 + z),
+            color="gray",
+            linestyle=":",
+            label="[N II]" if i == 0 else None
+        )
+
+    #redraw the legend so it includes the [N II] entry.
+    axes[1].legend()
+
+    #rescale y to the flux inside the zoom window.
+    zoom = np.abs(wave - halpha_observed) < 50
+    zoom_flux = central_spectrum[zoom].compressed()
+    pad = 0.05 * (zoom_flux.max() - zoom_flux.min())
+    axes[1].set_ylim(zoom_flux.min() - pad, zoom_flux.max() + pad)
+    axes[1].set_title("H-alpha region")
+
+    #save the figure.
+    fig.tight_layout()
+    fig.savefig(FIG_DIR / f"halpha_spectrum_{plateifu}.png", dpi=200)
+    plt.close(fig)

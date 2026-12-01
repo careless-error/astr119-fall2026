@@ -1,7 +1,6 @@
-"""Notebook 3 as functions: compare a stellar disk with disk + dark-matter halo.
-
-Code moved from 03_disk_vs_halo.ipynb. The model and fitting steps are still
-TODO, the same as in the notebook.
+"""
+Compare two models of the rotation curve: a stellar disk alone, and a stellar
+disk plus a pseudo-isothermal dark-matter halo.
 """
 
 import numpy as np

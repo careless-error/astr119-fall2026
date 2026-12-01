@@ -1,6 +1,6 @@
-"""Notebook 2 as functions: fit the velocity field and extract the rotation curve.
-
-Code moved from 02_base_curve.ipynb, plus initial_guesses() from rotcurve_guesses.py.
+"""
+Fit a rotating-disk model (mangaRotCurves.velocity_field) to the velocity map
+and extract the rotation curve: rotation speed vs radius along the major axis.
 """
 
 import sys
@@ -69,17 +69,16 @@ def fit_velocity_field(x, y, v, ve, ba):
     vf = mangaRotCurves.velocity_field(x, y, v, ve)
 
     #set starting guesses for the seven model parameters.
-    #CHANGE: the notebook used its own plane fit with inclination 45 and Vmax 200.
-    #this now calls initial_guesses() above, which does the same plane fit
-    #and also takes inclination from b/a.
+    #CHANGE: guesses come from initial_guesses(), which uses the data and b/a.
     guess_par = initial_guesses(x, y, v, ba)
 
     #set limits for the fitted parameters.
     lower_bounds = [-10, -10, 0, 5, 1, 0.1, -np.inf]
     upper_bounds = [10, 10, 360, 85, 500, 100, np.inf]
 
-    #CHANGE: initial_guesses can return Vmax above the 500 km/s bound, and
-    #least_squares fails if a guess is outside the bounds. Clip until you decide.
+    #move any guess outside the limits onto the nearest limit.
+    #least_squares stops with an error if a starting guess is outside the limits.
+    #CHANGE: needed because initial_guesses can give Vmax above 500 km/s.
     guess_par = np.clip(guess_par, lower_bounds, upper_bounds)
 
     #allow all seven parameters to change during the fit.
@@ -155,7 +154,7 @@ def plot_rotation_curve(vf, best_par, r, v_rot, v_rot_err, plateifu):
     ax.legend()
 
     #save the figure.
-    #CHANGE: plt.show() became plt.close(fig) for batch runs.
+    #CHANGE: close the figure instead of showing it, so batch runs do not pause.
     fig.tight_layout()
     fig.savefig(FIG_DIR / f"rotation_curve_{plateifu}.png", dpi=200)
     plt.close(fig)
