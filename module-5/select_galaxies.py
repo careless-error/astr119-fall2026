@@ -35,3 +35,21 @@ def select_galaxies(df, color_min, color_max, mass_min, mass_max):
     result['mangaid'] = result['mangaid'].str.strip("b'")
     result['plateifu'] = result['plateifu'].str.strip("b'")
     return result
+
+
+if __name__ == "__main__":
+    import pandas as pd
+
+    # load the DRPall catalog (CSV is in this folder)
+    drpall = pd.read_csv('drpall-v3_1_1.csv')
+
+    # blue cloud box: color 2-3.5, log mass 9.5-10
+    blue = select_galaxies(drpall, 2, 3.5, 9.5, 10)
+    # red sequence box: color 5-6.5, log mass 10.5-11
+    red = select_galaxies(drpall, 5, 6.5, 10.5, 11)
+
+    # print how many galaxies are in each box and their IDs
+    print('Blue galaxies:', len(blue))
+    print(blue[['mangaid', 'plateifu']].to_string(index=False))
+    print('\nRed galaxies:', len(red))
+    print(red[['mangaid', 'plateifu']].to_string(index=False))
