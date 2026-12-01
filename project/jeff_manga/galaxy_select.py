@@ -58,7 +58,7 @@ if __name__ == "__main__":
     from pathlib import Path
 
     # load the DRPall catalog (CSV lives in module-5)
-    csv = Path(__file__).resolve().parent.parent / 'module-5' / 'drpall-v3_1_1.csv'
+    csv = Path(__file__).resolve().parents[2] / 'module-5' / 'drpall-v3_1_1.csv'
     drpall = pd.read_csv(csv)
 
     # blue cloud box: color 2-3.5, log mass 9.5-10
