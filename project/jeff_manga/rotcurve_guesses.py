@@ -13,20 +13,28 @@ def initial_guesses(x, y, v, ba):
     v    : line-of-sight velocities (km/s)
     ba   : catalog axis ratio b/a (nsa_elpetro_ba)
     """
-    # TODO(human): inclination in degrees from the axis ratio ba.
-    #   Hint: how does a circle tilted by angle i look on the sky?
-    #   Clip it to the fit bounds, 5 to 85 degrees.
-    inc = None
-    if inc is None:
-        raise NotImplementedError("fill in the inclination step")
 
-    # Plane fit v = a*x + b*y + c; (a, b) points toward the receding side.
+    #estimate inclination from the axis ratio of a tilted circular disk.
+    inc = np.degrees(np.arccos(ba))
+
+    #keep the inclination within the fit bounds.
+    inc = np.clip(inc, 5, 85)
+
+    #fit a plane to find the direction in which velocities increase.
     plane = np.column_stack((x, y, np.ones_like(x)))
     a, b, _ = np.linalg.lstsq(plane, v, rcond=None)[0]
+
+    #convert that direction to a position angle in degrees.
     pa = np.degrees(np.arctan2(a, b)) % 360
 
+    #estimate the bulk velocity using the median.
     v_bulk = np.median(v)
+
+    #estimate the rotation speed and correct for inclination.
     v_max = np.percentile(np.abs(v - v_bulk), 95) / np.sin(np.radians(inc))
+
+    #estimate the rotation scale as one fifth of the largest measured radius.
     h = 0.2 * np.max(np.hypot(x, y))
 
+    #return the seven guesses in the model's parameter order.
     return np.array([0.0, 0.0, pa, inc, v_max, h, v_bulk])
