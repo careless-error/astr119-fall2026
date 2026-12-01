@@ -205,21 +205,30 @@ def run(plateifu):
     flux, ivar, wave = velocity_map.load_cube(plateifu)
     velocity_map.plot_reconstructed_image(flux, plateifu)
 
-    #measure the H-alpha velocity in each spaxel.
-    x, y, v, ve = velocity_map.measure_velocities(flux, ivar, wave, z)
-    velocity_map.plot_velocity_map(v, ve, plateifu)
-
-    #check that the lines in the strongest H-alpha spaxel sit where its velocity predicts.
-    velocity_map.plot_halpha_spectrum(flux, wave, z, v, plateifu)
+    #measure the H-alpha velocity in each spaxel, as 2-D maps (NaN where rejected).
+    x_map, y_map, v_map, ve_map = velocity_map.measure_velocities(flux, ivar, wave, z)
 
     #keep only spaxels with valid velocities, as 1-D arrays.
-    x, y, v, ve = velocity_map.valid_spaxels(x, y, v, ve)
+    x, y, v, ve = velocity_map.valid_spaxels(x_map, y_map, v_map, ve_map)
+
+    #stop if no spaxel has a strong enough H-alpha line to measure,
+    #for example a galaxy with little gas or star formation.
+    #CHANGE: recorded as "skipped" instead of failing in the plots below.
+    if len(v) == 0:
+        row.update(status="skipped", flags="no usable H-alpha spaxels")
+        return row
 
     #stop early if the map is not good enough to fit.
     flags = screen_velocity_map(x, y, v, ve)
     if flags:
         row.update(status="skipped", flags=";".join(flags))
         return row
+
+    #save the velocity map, and check that the lines in the strongest
+    #H-alpha spaxel sit where its measured velocity predicts.
+    #CHANGE: plotted after the checks, so there is always a spaxel to plot.
+    velocity_map.plot_velocity_map(v_map, ve_map, plateifu)
+    velocity_map.plot_halpha_spectrum(flux, wave, z, v_map, plateifu)
 
     # ---------- velocity-field fit ----------
 

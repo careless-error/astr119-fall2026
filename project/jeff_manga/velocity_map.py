@@ -316,6 +316,11 @@ def plot_halpha_spectrum(flux, wave, z, v, plateifu):
 
     #only consider spaxels that passed the velocity measurement.
     line_height[~np.isfinite(v)] = np.nan
+
+    #stop with a clear message if no spaxel passed, instead of failing in nanargmax.
+    if not np.any(np.isfinite(line_height)):
+        raise ValueError(f"No usable H-alpha spaxels to plot for {plateifu}.")
+
     row, col = np.unravel_index(np.nanargmax(line_height), line_height.shape)
     spectrum = flux[:, row, col]
 
