@@ -6,11 +6,11 @@ Usage (from any folder):
     python main.py 8138-9101   #run a specific galaxy
 
 Steps:
-    1. pick a galaxy        (galaxy_select, results_log)
-    2. velocity map         (velocity_map      <- notebook 1)
-    3. velocity-field fit   (base_curve        <- notebook 2)
-    4. disk vs disk + halo  (disk_vs_halo      <- notebook 3)
-    5. check, then save     (fit_checks, results_log)
+    1. pick a galaxy        (galaxy selection + results file, below)
+    2. velocity map         (velocity_map.py  <- notebook 1)
+    3. velocity-field fit   (base_curve.py    <- notebook 2)
+    4. disk vs disk + halo  (disk_vs_halo.py  <- notebook 3)
+    5. check, then save     (checks + results file, below)
 """
 
 import sys
@@ -23,16 +23,155 @@ import pandas as pd
 import velocity_map
 import base_curve
 import disk_vs_halo
-import fit_checks
-import results_log
-from galaxy_select import rotation_candidates
 
 HERE = Path(__file__).resolve().parent
 
-#the CSV version of the catalog, used by galaxy_select (lowercase column names).
-#CHANGE: same path as in galaxy_select.py's __main__ block.
+#the CSV version of the catalog, used for galaxy selection (lowercase column names).
 CATALOG_CSV = HERE.parents[1] / "module-5" / "drpall-v3_1_1.csv"
 
+#one row per analyzed galaxy; also the list of galaxies not to pick again.
+RESULTS_FILE = HERE / "data" / "results.csv"
+
+
+# ========== galaxy selection (from galaxy_select.py) ==========
+
+'''
+Select galaxies based on their color and mass.
+
+df is the DataFrame containing the galaxy data.
+color_min and color_max set the range of color values.
+mass_min and mass_max set the range of log mass values.
+
+Return a DataFrame with the selected galaxies, including
+their mangaid, plateifu, mass, and N, r, and i magnitudes.
+'''
+def select_galaxies(df, color_min, color_max, mass_min, mass_max):
+
+    #good sample: main-survey targets with valid N, r, i magnitudes (same cuts as Step 6)
+    good = (df['mngtarg1'] > 0) & \
+        (df['nsa_elpetro_absmag_N'] > -99) & \
+        (df['nsa_elpetro_absmag_r'] > -99) & \
+        (df['nsa_elpetro_absmag_i'] > -99) & \
+        (df['nsa_elpetro_mass'] > 0)
+    sample = df[good].copy()
+
+    #N - i color and log10 of the mass (in solar masses)
+    color = sample['nsa_elpetro_absmag_N'] - sample['nsa_elpetro_absmag_i']
+    log_mass = np.log10(sample['nsa_elpetro_mass'])
+
+    #keep galaxies inside the color-mass box
+    in_box = (color >= color_min) & (color <= color_max) & \
+        (log_mass >= mass_min) & (log_mass <= mass_max)
+    selected = sample[in_box]
+
+    #columns to return, with the b'...' wrapping stripped from the IDs
+    cols = ['mangaid', 'plateifu', 'nsa_elpetro_mass',
+            'nsa_elpetro_absmag_N', 'nsa_elpetro_absmag_r', 'nsa_elpetro_absmag_i',
+            'nsa_elpetro_ba', 'drp3qual', 'ifudesignsize', 'nsa_z']
+    result = selected[cols].copy()
+    result['mangaid'] = result['mangaid'].str.strip("b'")
+    result['plateifu'] = result['plateifu'].str.strip("b'")
+    return result
+
+
+'''
+Blue galaxies from select_galaxies that are suitable for a rotation curve,
+best candidates first. Returns a DataFrame.
+'''
+def rotation_candidates(df, color_min=2, color_max=3.5, mass_min=9.5, mass_max=11):
+    blue = select_galaxies(df, color_min, color_max, mass_min, mass_max)
+
+    #keep tilted disks with good data and positive redshifts.
+    good = (
+        (blue['nsa_elpetro_ba'] > 0.35)
+        & (blue['nsa_elpetro_ba'] < 0.85)
+        & (blue['drp3qual'] == 0)
+        & (blue['nsa_z'] > 0)
+    )
+    candidates = blue[good].copy()
+
+    #measure how close each axis ratio is to 0.5.
+    candidates['ba_distance'] = (candidates['nsa_elpetro_ba'] - 0.5).abs()
+
+    #sort by largest ifu first, then axis ratio closest to 0.5.
+    candidates = candidates.sort_values(
+        ['ifudesignsize', 'ba_distance'],
+        ascending=[False, True]
+    )
+
+    #remove the sorting column and return the ranked candidates.
+    return candidates.drop(columns='ba_distance')
+
+
+# ========== results file (keeps track of finished galaxies) ==========
+
+'''
+Return the set of plateifu values already in RESULTS_FILE.
+'''
+def load_done():
+    # TODO:
+    #   1. if RESULTS_FILE does not exist, return an empty set
+    #   2. otherwise read it and return the plateifu column as a set
+    raise NotImplementedError
+
+
+'''
+Return the first plateifu in candidates (already ranked by
+rotation_candidates) that is not in done and has a cube on disk.
+'''
+def next_galaxy(candidates, done):
+    # TODO:
+    #   1. loop over candidates['plateifu'] in order
+    #   2. skip IDs in done, and IDs whose cube file is missing
+    #      (velocity_map.cube_file(plateifu).exists())
+    #   3. return the first one left, or None if none are left
+    raise NotImplementedError
+
+
+'''
+Append one dict (plateifu, status, parameters, chi2, flags, notes) to RESULTS_FILE.
+'''
+def save_result(row):
+    # TODO:
+    #   1. append, don't overwrite: write the header only if the file is new
+    #   2. save skipped galaxies too, with the reason in 'notes'
+    raise NotImplementedError
+
+
+# ========== checks (each returns a list of flags; empty means "ok") ==========
+
+'''
+Checks before fitting: is there enough data and a clear rotation gradient?
+'''
+def screen_velocity_map(x, y, v, ve):
+    # TODO:
+    #   1. flag if too few valid spaxels
+    #   2. flag if the velocity range is small compared with typical ve
+    raise NotImplementedError
+
+
+'''
+Checks before the disk/halo fit: enough points, enough radial range?
+'''
+def screen_rotation_curve(r, v_rot, v_rot_err):
+    # TODO:
+    #   1. flag if too few points or the curve never turns over
+    raise NotImplementedError
+
+
+'''
+Checks after the disk/halo fit.
+'''
+def check_fit(fit):
+    # TODO:
+    #   1. parameter stuck at a bound
+    #   2. relative error > 100% (from the covariance diagonal)
+    #   3. reduced chi-squared far from 1
+    #   4. different starting guesses disagree
+    raise NotImplementedError
+
+
+# ========== pipeline ==========
 
 '''
 Return the next plateifu to analyze, or None if there are none left.
@@ -44,8 +183,8 @@ def pick_galaxy():
     candidates = rotation_candidates(drpall)
 
     #skip galaxies that are already in the results file.
-    done = results_log.load_done()
-    return results_log.next_galaxy(candidates, done)
+    done = load_done()
+    return next_galaxy(candidates, done)
 
 
 '''
@@ -71,7 +210,7 @@ def run(plateifu):
     x, y, v, ve = velocity_map.valid_spaxels(x, y, v, ve)
 
     #stop early if the map is not good enough to fit.
-    flags = fit_checks.screen_velocity_map(x, y, v, ve)
+    flags = screen_velocity_map(x, y, v, ve)
     if flags:
         row.update(status="skipped", flags=";".join(flags))
         return row
@@ -87,7 +226,7 @@ def run(plateifu):
     row.update(dict(zip(vf.par_name, best_par)))
 
     #stop early if the rotation curve is not good enough to fit.
-    flags = fit_checks.screen_rotation_curve(r, v_rot, v_rot_err)
+    flags = screen_rotation_curve(r, v_rot, v_rot_err)
     if flags:
         row.update(status="skipped", flags=";".join(flags))
         return row
@@ -105,7 +244,7 @@ def run(plateifu):
 
     #flag fits that need review by hand.
     #CHANGE: assumes fit_models returns a dict of numbers that can go in the row.
-    flags = fit_checks.check_fit(fit)
+    flags = check_fit(fit)
     row.update(fit)
     row.update(status="needs review" if flags else "ok", flags=";".join(flags))
     return row
@@ -136,5 +275,5 @@ if __name__ == "__main__":
                "status": "error", "flags": "", "notes": repr(err)}
 
     #save the row and mark the galaxy as done.
-    results_log.save_result(row)
+    save_result(row)
     print(row)

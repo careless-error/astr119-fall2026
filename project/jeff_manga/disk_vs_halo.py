@@ -66,7 +66,6 @@ Starting guesses for the disk + halo fit.
 def halo_guesses(r_kpc, v_rot, stellar_mass):
     # TODO:
     #   1. r_c near where the curve flattens; rho0 from the outer speed
-    #   2. could move to rotcurve_guesses.py next to initial_guesses()
     raise NotImplementedError
 
 
