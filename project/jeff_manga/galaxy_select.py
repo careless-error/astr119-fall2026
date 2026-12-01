@@ -66,6 +66,7 @@ def rotation_candidates(df, color_min=2, color_max=3.5, mass_min=9.5, mass_max=1
     #remove the sorting column and return the ranked candidates.
     return candidates.drop(columns='ba_distance')
 
+
 if __name__ == "__main__":
     import pandas as pd
     from pathlib import Path
