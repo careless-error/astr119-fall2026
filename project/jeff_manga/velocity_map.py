@@ -24,18 +24,20 @@ HALPHA = 6564.632
 C_KMS = c.to("km/s").value
 
 
+'''
+Path to the galaxy's LOGCUBE file (not committed, see .gitignore).
+'''
 def cube_file(plateifu):
-    """Path to the galaxy's LOGCUBE file (not committed, see .gitignore)."""
     return MANGA_DIR / f"manga-{plateifu}-LOGCUBE.fits"
 
 
-def catalog_values(plateifu):
-    """
-    Return the galaxy's redshift, catalog stellar mass, and axis ratio b/a.
+'''
+Return the galaxy's redshift, catalog stellar mass, and axis ratio b/a.
 
-    CHANGE: notebooks 1 and 3 each had a copy of this lookup; it is now one
-    function. NSA_ELPETRO_BA is new: initial_guesses() needs it.
-    """
+CHANGE: notebooks 1 and 3 each had a copy of this lookup; it is now one
+function. NSA_ELPETRO_BA is new: initial_guesses() needs it.
+'''
+def catalog_values(plateifu):
     with fits.open(CATALOG_FILE) as hdul:
         catalog = hdul[1].data
 
@@ -70,8 +72,10 @@ def catalog_values(plateifu):
     return z, mass_catalog, ba
 
 
+'''
+Return flux (masked), ivar, and wave from the galaxy's data cube.
+'''
 def load_cube(plateifu):
-    """Return flux (masked), ivar, and wave from the galaxy's data cube."""
 
     #open the cube and copy the data from the FLUX, IVAR, WAVE, and MASK extensions.
     with fits.open(cube_file(plateifu)) as hdul:
@@ -95,14 +99,14 @@ def load_cube(plateifu):
     return flux, ivar, wave
 
 
-def measure_velocities(flux, ivar, wave, z, snr_min=5):
-    """
-    Return x, y, v, ve as 2-D maps (rejected spaxels are NaN).
+'''
+Return x, y, v, ve as 2-D maps (rejected spaxels are NaN).
 
-    After removing the galaxy's redshift, shifts in the H-alpha peak
-    show gas moving toward or away from us. Only strong signals are
-    used, with velocity errors approximated from one wavelength bin.
-    """
+After removing the galaxy's redshift, shifts in the H-alpha peak
+show gas moving toward or away from us. Only strong signals are
+used, with velocity errors approximated from one wavelength bin.
+'''
+def measure_velocities(flux, ivar, wave, z, snr_min=5):
     nwave, ny, nx = flux.shape
     xc = nx // 2
     yc = ny // 2
@@ -183,8 +187,10 @@ def measure_velocities(flux, ivar, wave, z, snr_min=5):
     return x, y, v, ve
 
 
+'''
+Keep spaxels with valid velocities and positive errors, as 1-D arrays.
+'''
 def valid_spaxels(x, y, v, ve):
-    """Keep spaxels with valid velocities and positive errors, as 1-D arrays."""
 
     #select measurements with valid velocities and positive errors.
     valid = (
@@ -195,13 +201,13 @@ def valid_spaxels(x, y, v, ve):
     return x[valid], y[valid], v[valid], ve[valid]
 
 
-def plot_velocity_map(v, ve, plateifu):
-    """
-    Save the H-alpha velocity map to figures/.
+'''
+Save the H-alpha velocity map to figures/.
 
-    Blue shows gas moving toward us and red shows gas moving away,
-    relative to the galaxy's median velocity.
-    """
+Blue shows gas moving toward us and red shows gas moving away,
+relative to the galaxy's median velocity.
+'''
+def plot_velocity_map(v, ve, plateifu):
 
     #subtract the median velocity for display.
     v_display = v - np.nanmedian(v)

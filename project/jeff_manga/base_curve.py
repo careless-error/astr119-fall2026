@@ -20,11 +20,11 @@ from rotcurve_guesses import initial_guesses
 FIG_DIR = HERE / "figures"
 
 
+'''
+Fit the 7-parameter mangaRotCurves disk model to the velocity map.
+Return the velocity_field object and the best-fit parameters.
+'''
 def fit_velocity_field(x, y, v, ve, ba):
-    """
-    Fit the 7-parameter mangaRotCurves disk model to the velocity map.
-    Return the velocity_field object and the best-fit parameters.
-    """
 
     #create the velocity field object for fitting.
     vf = mangaRotCurves.velocity_field(x, y, v, ve)
@@ -64,8 +64,10 @@ def fit_velocity_field(x, y, v, ve, ba):
     return vf, best_par
 
 
+'''
+Return r (pixels), v_rot, and v_rot_err for spaxels near the major axis.
+'''
 def extract_rotation_curve(vf, best_par, wedge_deg=30):
-    """Return r (pixels), v_rot, and v_rot_err for spaxels near the major axis."""
 
     #calculate each spaxel's radius and angle in the galaxy's disk.
     r, theta = vf.polar_coordinates(best_par[:4])
@@ -89,8 +91,10 @@ def extract_rotation_curve(vf, best_par, wedge_deg=30):
     return r, v_rot, v_rot_err
 
 
+'''
+Save the measured rotation speeds and the best-fit curve to figures/.
+'''
 def plot_rotation_curve(vf, best_par, r, v_rot, v_rot_err, plateifu):
-    """Save the measured rotation speeds and the best-fit curve to figures/."""
 
     #calculate a smooth rotation curve from the best-fit model.
     r_model = np.linspace(0, r.max(), 200)

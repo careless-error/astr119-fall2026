@@ -34,8 +34,10 @@ HERE = Path(__file__).resolve().parent
 CATALOG_CSV = HERE.parents[1] / "module-5" / "drpall-v3_1_1.csv"
 
 
+'''
+Return the next plateifu to analyze, or None if there are none left.
+'''
 def pick_galaxy():
-    """Return the next plateifu to analyze, or None if there are none left."""
 
     #rank the blue, tilted disks with good data, best first.
     drpall = pd.read_csv(CATALOG_CSV)
@@ -46,8 +48,10 @@ def pick_galaxy():
     return results_log.next_galaxy(candidates, done)
 
 
+'''
+Run every step on one galaxy and return one row for the results file.
+'''
 def run(plateifu):
-    """Run every step on one galaxy and return one row for the results file."""
 
     #start the row that will be saved for this galaxy.
     row = {"plateifu": plateifu, "date": date.today().isoformat(),
