@@ -32,6 +32,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from astropy.io import fits
 
 import velocity_map
 import base_curve
@@ -39,14 +40,46 @@ import disk_vs_halo
 
 HERE = Path(__file__).resolve().parent
 
-#the CSV version of the catalog, used for galaxy selection (lowercase column names).
-CATALOG_CSV = HERE.parents[1] / "module-5" / "drpall-v3_1_1.csv"
+#CHANGE: selection now reads the FITS catalog (../manga/drpall-v3_1_1.fits),
+#the same file the analysis uses, instead of the CSV copy in module-5.
+CATALOG_FILE = velocity_map.CATALOG_FILE
 
 #one row per analyzed galaxy; also the list of galaxies not to pick again.
 RESULTS_FILE = HERE / "data" / "results.csv"
 
 
 # ========== galaxy selection (from galaxy_select.py) ==========
+
+'''
+Read the drpall FITS catalog (extension 1, "MANGA") and return a DataFrame
+with the columns select_galaxies uses, named in lowercase.
+The FITS file stores the absolute magnitudes as one column of 7 values per
+galaxy, in the band order F, N, u, g, r, i, z; the N, r, and i bands are
+taken from positions 1, 4, and 5.
+'''
+def load_catalog():
+    with fits.open(CATALOG_FILE) as hdul:
+        data = hdul[1].data
+
+        #absolute magnitudes: one row of 7 bands per galaxy.
+        absmag = np.array(data['NSA_ELPETRO_ABSMAG'], dtype=float)
+
+        #astype converts the FITS (big-endian) numbers to the normal type pandas uses.
+        df = pd.DataFrame({
+            'mangaid': np.char.strip(data['MANGAID'].astype(str)),
+            'plateifu': np.char.strip(data['PLATEIFU'].astype(str)),
+            'mngtarg1': data['MNGTARG1'].astype(np.int64),
+            'nsa_elpetro_absmag_N': absmag[:, 1],
+            'nsa_elpetro_absmag_r': absmag[:, 4],
+            'nsa_elpetro_absmag_i': absmag[:, 5],
+            'nsa_elpetro_mass': data['NSA_ELPETRO_MASS'].astype(float),
+            'nsa_elpetro_ba': data['NSA_ELPETRO_BA'].astype(float),
+            'drp3qual': data['DRP3QUAL'].astype(np.int64),
+            'ifudesignsize': data['IFUDESIGNSIZE'].astype(np.int64),
+            'nsa_z': data['NSA_Z'].astype(float),
+        })
+    return df
+
 
 '''
 Select galaxies based on their color and mass.
@@ -77,13 +110,12 @@ def select_galaxies(df, color_min, color_max, mass_min, mass_max):
         (log_mass >= mass_min) & (log_mass <= mass_max)
     selected = sample[in_box]
 
-    #columns to return, with the b'...' wrapping stripped from the IDs
+    #columns to return.
+    #CHANGE: the b'...' stripping was for the CSV; load_catalog already gives plain IDs.
     cols = ['mangaid', 'plateifu', 'nsa_elpetro_mass',
             'nsa_elpetro_absmag_N', 'nsa_elpetro_absmag_r', 'nsa_elpetro_absmag_i',
             'nsa_elpetro_ba', 'drp3qual', 'ifudesignsize', 'nsa_z']
     result = selected[cols].copy()
-    result['mangaid'] = result['mangaid'].str.strip("b'")
-    result['plateifu'] = result['plateifu'].str.strip("b'")
     return result
 
 
@@ -198,7 +230,8 @@ Return the next plateifu to analyze, or None if there are none left.
 def pick_galaxy():
 
     #rank the blue, tilted disks with good data, best first.
-    drpall = pd.read_csv(CATALOG_CSV)
+    #CHANGE: read the FITS catalog instead of the CSV.
+    drpall = load_catalog()
     candidates = rotation_candidates(drpall)
 
     #skip galaxies that are already in the results file.

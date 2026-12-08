@@ -12,7 +12,6 @@ Each run downloads one new cube (about 100-200 MB) into ../manga.
 Close the figure window to finish.
 """
 
-import pandas as pd
 import matplotlib.pyplot as plt
 
 import main
@@ -46,7 +45,7 @@ Stages 1 and 2: select a new galaxy, download it, and run the pipeline.
 def run_select_download_analyze():
 
     # ---------- 1. select ----------
-    candidates = main.rotation_candidates(pd.read_csv(main.CATALOG_CSV))
+    candidates = main.rotation_candidates(main.load_catalog())
     print(f"{len(candidates)} candidates. Top 5:")
     print(candidates[["plateifu", "nsa_z", "nsa_elpetro_ba", "ifudesignsize"]]
           .head(5).to_string(index=False))
