@@ -516,67 +516,38 @@ def delete_other_galaxies():
 
 #explanation shown at the start of each step (with some of the science).
 EXPLAIN = {
-    "catalog": """The redshift z says how much the expansion of the universe has
-        stretched the galaxy's light: every wavelength is longer by a factor (1 + z).
-        It also gives the distance, which converts angles on the sky into kpc.
-        The stellar mass is estimated from the galaxy's brightness and colours.
-        The axis ratio b/a is how round the galaxy looks: a circular disk tilted
-        by an angle i looks squashed to b/a = cos(i), which gives a first guess
-        for the tilt (inclination).""",
-    "cube": """MaNGA observes each galaxy through a bundle of optical fibres,
-        so it records a full spectrum at every position. The data cube has two
-        sky directions (spaxels, 0.5 arcsec each) and one wavelength direction.
-        Averaging over wavelength turns the cube back into an ordinary picture.""",
-    "velocities": """H-alpha is light at 6564.6 Å from hydrogen gas that young, hot
-        stars have ionized. After removing the galaxy's redshift, any remaining
-        shift of the line is a Doppler shift from the gas moving toward us
-        (shorter wavelength, blue) or away from us (longer, red):
-        v = c (lambda - lambda_0) / lambda_0. The line centre is found as the
-        flux-weighted average wavelength of the 5 brightest bins. Spaxels where
-        the line is weak (signal-to-noise below 5) are left out.""",
-    "disk_fit": """The model is a thin, tilted, rotating disk. Gas at radius r moves
-        in a circle at speed V(r) = Vmax tanh(r / h), rising and then levelling
-        off. We only see the part of that motion along our line of sight:
-        v_observed = v_bulk + V(r) sin(i) cos(theta), where i is the tilt and theta
-        the angle around the disk from the major axis. The fit finds the
-        centre, position angle, inclination, Vmax, h and bulk velocity.""",
-    "rotation_curve": """Using the fitted tilt and centre, each spaxel's velocity is
-        corrected back to its true circular speed. Only spaxels near the major
-        axis are used: near the minor axis cos(theta) is close to 0, so dividing
-        by it would blow up the noise.""",
-    "disk_vs_halo": """For circular motion, gravity sets the speed: v^2 = G M(<r) / r,
-        where M(<r) is the mass inside radius r. If the stars were all the mass,
-        the speed would fall again beyond the bright disk (model A, red). In
-        real galaxies the speed often stays high far out, as Vera Rubin found
-        in the 1970s, which needs extra unseen mass: a dark-matter halo
-        (model B, blue). BIC compares the two fits and penalises the halo
-        model's two extra parameters.""",
-    "checks": """Automatic checks look for fits that should not be trusted: a
-        parameter stuck at its allowed limit, a parameter whose error is larger
-        than its value, a poor reduced chi-squared, or two different solutions
-        that fit equally well. Any figure you marked as wrong is listed too.""",
+    "catalog": """Redshift z stretches every wavelength by (1 + z) and gives the
+        distance. A tilted circular disk looks squashed to b/a = cos(i), which
+        gives a first guess for the inclination i.""",
+    "cube": """MaNGA records a spectrum at every position (spaxel); averaging over
+        wavelength turns the cube into an ordinary picture.""",
+    "velocities": """H-alpha (6564.6 Å) comes from gas ionized by young stars. Its
+        Doppler shift gives the gas velocity, v = c (lambda - lambda_0) / lambda_0;
+        spaxels with signal-to-noise below 5 are left out.""",
+    "disk_fit": """A thin tilted disk rotating at V(r) = Vmax tanh(r / h) is fitted to
+        the map: v_observed = v_bulk + V(r) sin(i) cos(theta).""",
+    "rotation_curve": """Spaxels within 30 deg of the major axis are corrected to their
+        true circular speed (near the minor axis the correction blows up the noise).""",
+    "disk_vs_halo": """Gravity sets the speed, v^2 = G M(<r) / r. Stars alone (red)
+        predict a falling curve; a flat curve needs extra unseen mass, a dark-matter
+        halo (blue). BIC compares the fits and penalises the halo's extra parameters.""",
+    "checks": """Flags: parameters at a limit, errors larger than values, poor reduced
+        chi-squared, equally good alternative solutions, or figures marked wrong.""",
 }
 
-#what a correct version of each figure looks like.
+
+#what a correct version of each figure looks like (one sentence each).
 LOOK_FOR = {
-    "reconstructed_image": """a galaxy near the middle of a hexagon (the fibre bundle's shape),
-        brightest at its centre and fading outward, and roughly as squashed as
-        b/a suggests. An empty or patchy image means a problem with the cube.""",
-    "halpha_spectrum": """in the zoomed panel, three emission spikes: H-alpha in the middle and
-        the two weaker [N II] lines on either side (the right one about 3 times
-        stronger than the left). Each spike should sit on its dashed line,
-        which shows that the measured velocity is right. A galaxy with no
-        spikes has too little star-forming gas to measure.""",
-    "velocity_map": """one side of the galaxy red (moving away) and the opposite side blue
-        (moving toward us), with a smooth white band through the centre: the
-        pattern of a rotating disk. Speckled or random colours mean the
-        velocities are noise.""",
-    "rotation_curve": """points that rise from near 0 at the centre and level off, following
-        the red curve. Negative speeds, or two separate bands of points, mean
-        the fitted centre or tilt is off.""",
-    "disk_vs_halo": """the blue curve passing through the points at all radii. If the red
-        curve (stars only) falls below the outer points, the stars alone
-        cannot hold the gas in orbit at that speed: evidence for dark matter.""",
+    "reconstructed_image": """a galaxy centred in the hexagon, brightest in the middle
+        and about as squashed as b/a.""",
+    "halpha_spectrum": """three spikes (H-alpha in the middle, two weaker [N II] lines
+        beside it), each sitting on its dashed line.""",
+    "velocity_map": """one side red and the other blue, with a smooth white band
+        through the centre.""",
+    "rotation_curve": """points rising from 0 and levelling off along the red curve, with
+        no negative speeds.""",
+    "disk_vs_halo": """the blue curve through the points at all radii; red below the
+        outer points means dark matter.""",
 }
 
 # ========== explanations and figure reviews ==========
@@ -729,7 +700,7 @@ def run(plateifu, say=print, review=None):
     for name, value in zip(vf.par_name, best_par):
         say(f"   {name}: {value:.2f}")
 
-    say("\n6. Extracting the rotation curve (spaxels within 30 deg of the major axis) ...")
+    say("\n6. Extracting the rotation curve ...")
     explain(EXPLAIN["rotation_curve"], say)
     r, v_rot, v_rot_err = base_curve.extract_rotation_curve(vf, best_par)
     row.update(r_min_pix=float(r.min()), r_max_pix=float(r.max()))
