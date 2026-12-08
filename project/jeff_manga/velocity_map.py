@@ -59,17 +59,13 @@ SAS_CUBE_URL = ("https://data.sdss.org/sas/dr17/manga/spectro/redux/v3_1_1/"
 
 
 '''
-Return the path to the galaxy's LOGCUBE file in CUBE_DIR (jeff_manga/cubes).
-The cube files are large and are not committed (see .gitignore).
-Accepts an uncompressed .fits cube or a downloaded .fits.gz cube.
-If neither exists, returns the .fits.gz path that download_cube would create.
+Return the path to the galaxy's downloaded LOGCUBE file (.fits.gz) in
+CUBE_DIR (jeff_manga/cubes). This is the file download_cube creates; the
+program only uses downloaded cubes. The cube files are large and are not
+committed (see .gitignore).
 '''
 def cube_file(plateifu):
-    #CHANGE: also looks for the compressed .fits.gz file from download_cube.
-    #CHANGE: looks in CUBE_DIR instead of ../manga.
-    plain = CUBE_DIR / f"manga-{plateifu}-LOGCUBE.fits"
-    if plain.exists():
-        return plain
+    #CHANGE: only the downloaded .fits.gz cube in CUBE_DIR is used.
     return CUBE_DIR / f"manga-{plateifu}-LOGCUBE.fits.gz"
 
 
