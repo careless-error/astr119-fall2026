@@ -104,26 +104,54 @@ def v_total(r_kpc, R_d, rho0, r_c, stellar_mass):
 # ---------- Fitting and comparison ----------
 
 '''
-Starting guesses for the disk scale length R_d (kpc) in the disk-only fit.
+Starting guesses for the disk scale length R_d (kpc) in the disk-only fit,
+based on the outermost radius of this galaxy's rotation curve (r_kpc, in kpc).
 '''
-def disk_guesses():
-    return [1, 3, 6]
+def disk_guesses(r_kpc):
+    #CHANGE: based on this galaxy's data instead of fixed values.
+    #MaNGA usually reaches 1.5-2.5 half-light radii, about 2.5-4 disk scale
+    #lengths, so R_d is likely near 0.25-0.4 of the outermost radius.
+    #0.1, 0.25 and 0.5 of it cover small to large disks.
+    r_outer = r_kpc.max()
+    return [float(np.clip(f * r_outer, DISK_BOUNDS[0][0], DISK_BOUNDS[1][0]))
+            for f in (0.1, 0.25, 0.5)]
 
 
 '''
 Starting guesses [R_d (kpc), rho0 (solar masses/pc^3), r_c (kpc)] for the
-disk + halo fit. Several are tried because the fit has more than one solution.
+disk + halo fit, based on this galaxy's own rotation curve. Several are tried
+because the fit can have more than one solution.
+
+disk_R_d is the disk-only fit's scale length (kpc).
+  - R_d: 0.5, 1 and 2 times disk_R_d (adding a halo usually changes R_d).
+  - r_c: 0.1, 0.3, 1 and 3 times the outermost radius, from a small core
+    to one larger than the data reach.
+  - rho0: chosen so the halo supplies the speed the disk cannot at the
+    outermost radius: v_halo^2 = v_outer^2 - v_disk^2. If the disk alone is
+    already too fast there, the halo is given half the outer speed instead.
+Returns a list of 12 guesses, each clipped to HALO_BOUNDS.
 '''
-def halo_guesses(r_kpc, v_rot, stellar_mass):
-    # TODO: these are the fixed guesses from notebook 3, chosen for 8138-9101.
-    #   for other galaxies, base them on the data: r_c near where the curve
-    #   flattens, and rho0 from the outer speed.
-    return [
-        [1, 0.01, 1],
-        [3, 0.1, 3],
-        [6, 0.01, 6],
-        [3, 0.001, 10],
-    ]
+def halo_guesses(r_kpc, v_rot, stellar_mass, disk_R_d):
+
+    #outer speed: median of the outermost 10% of points (km/s).
+    r_outer = r_kpc.max()
+    outer = r_kpc >= np.percentile(r_kpc, 90)
+    v_outer = np.median(v_rot[outer])
+
+    guesses = []
+    for R_d in (0.5 * disk_R_d, disk_R_d, 2 * disk_R_d):
+        #speed the halo must add at the outermost radius, in quadrature.
+        v_need2 = v_outer**2 - v_disk(r_outer, R_d, stellar_mass)**2
+        v_need2 = max(v_need2, (0.5 * v_outer)**2)
+
+        for r_c in (0.1 * r_outer, 0.3 * r_outer, r_outer, 3 * r_outer):
+            #invert v_halo^2 = 4 pi G rho0 r_c^2 (1 - arctan(x)/x), x = r/r_c,
+            #and convert from solar masses per kpc^3 to per pc^3.
+            x = r_outer / r_c
+            rho0 = v_need2 / (4 * np.pi * G * r_c**2 * (1 - np.arctan(x) / x)) / 1e9
+            guess = np.clip([R_d, rho0, r_c], HALO_BOUNDS[0], HALO_BOUNDS[1])
+            guesses.append(list(guess))
+    return guesses
 
 
 '''
@@ -152,7 +180,7 @@ def fit_models(r_kpc, v_rot, v_rot_err, stellar_mass):
 
     # ----- model A: try each starting guess, keep the lowest chi-squared -----
     best_disk = None
-    for guess in disk_guesses():
+    for guess in disk_guesses(r_kpc):
         par, cov = curve_fit(disk_model, r_kpc, v_rot, p0=[guess],
                              sigma=v_rot_err, absolute_sigma=True,
                              bounds=DISK_BOUNDS)
@@ -161,13 +189,20 @@ def fit_models(r_kpc, v_rot, v_rot_err, stellar_mass):
             best_disk = (chi, par, cov)
 
     # ----- model B: same, and keep every solution to check for disagreement -----
+    #CHANGE: the starting guesses come from this galaxy's data (halo_guesses).
+    #a starting guess that fails to converge is skipped.
     halo_results = []
-    for guess in halo_guesses(r_kpc, v_rot, stellar_mass):
-        par, cov = curve_fit(halo_model, r_kpc, v_rot, p0=guess,
-                             sigma=v_rot_err, absolute_sigma=True,
-                             bounds=HALO_BOUNDS,
-                             x_scale="jac", max_nfev=10000)
+    for guess in halo_guesses(r_kpc, v_rot, stellar_mass, best_disk[1][0]):
+        try:
+            par, cov = curve_fit(halo_model, r_kpc, v_rot, p0=guess,
+                                 sigma=v_rot_err, absolute_sigma=True,
+                                 bounds=HALO_BOUNDS,
+                                 x_scale="jac", max_nfev=10000)
+        except RuntimeError:
+            continue
         halo_results.append((chi_squared(halo_model(r_kpc, *par)), par, cov))
+    if not halo_results:
+        raise RuntimeError("no disk + halo starting guess converged")
     halo_results.sort(key=lambda result: result[0])
     best_halo = halo_results[0]
 
@@ -219,6 +254,21 @@ def fit_models(r_kpc, v_rot, v_rot_err, stellar_mass):
     disk_err = np.sqrt(np.diag(disk_cov))
     halo_err = np.sqrt(np.diag(halo_cov))
 
+    #CHANGE: when r_c is undetermined (error larger than its value), decide
+    #whether it is only a limit because the core lies outside the data:
+    #  - r_c beyond the last point: the curve is still rising, every point is
+    #    inside the core, and only rho0 is measured -> r_c > r_outer ("lower").
+    #  - r_c inside the first point: the halo is already flat everywhere, and
+    #    only rho0 * r_c^2 (the flat speed) is measured -> r_c < r_inner ("upper").
+    #an undetermined r_c inside the data range is a real problem (no limit).
+    r_inner = r_kpc.min()
+    r_c_limit = ""
+    if halo_err[2] > abs(r_c):
+        if r_c > r_outer:
+            r_c_limit = "lower"
+        elif r_c < r_inner:
+            r_c_limit = "upper"
+
     return {
         "n_points": n,
         "stellar_mass": stellar_mass,
@@ -230,6 +280,8 @@ def fit_models(r_kpc, v_rot, v_rot_err, stellar_mass):
         "halo_R_d": R_d, "halo_R_d_err": halo_err[0],
         "halo_rho0": rho0, "halo_rho0_err": halo_err[1],
         "halo_r_c": r_c, "halo_r_c_err": halo_err[2],
+        #"lower": r_c > r_outer_kpc; "upper": r_c < r_inner_kpc; "": measured.
+        "halo_r_c_limit": r_c_limit, "r_inner_kpc": r_inner,
         "halo_chi2": chi_halo, "halo_chi2_red": chi_red_halo, "halo_bic": bic_halo,
         "halo_chi2_alt": chi_halo_alt,
         "n_similar_solutions": len(similar),

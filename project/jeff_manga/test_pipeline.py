@@ -39,6 +39,53 @@ def show_galaxy_figures(plateifu):
     plt.show()
 
 
+#results for the starter galaxy 8138-9101 found with hand-chosen starting
+#guesses (the fixed guesses from notebook 3), with the current pipeline
+#(centroid velocities, 10 km/s error floor). value and allowed difference.
+REFERENCE_GALAXY = "8138-9101"
+REFERENCE = {
+    "x0": (0.05, 0.1),             #pixels
+    "y0": (-0.08, 0.1),            #pixels
+    "PA": (321.66, 0.5),           #deg
+    "inclination": (43.07, 0.5),   #deg
+    "n_points": (481, 0),
+    "halo_R_d": (6.21, 0.1),       #kpc
+    "halo_rho0": (0.684, 0.01),    #solar masses / pc^3
+    "halo_r_c": (1.22, 0.02),      #kpc
+    "v_halo_outer": (220.2, 1.0),  #km/s
+}
+
+
+'''
+Run the starter galaxy with the automatic starting guesses and compare each
+result with the hand-chosen reference. Any difference beyond the allowed
+amount means the automation is not finding the known answer.
+The figure reviews are skipped here so the comparison runs on its own.
+'''
+def run_reference_check():
+    print(f"\n===== Reference check: {REFERENCE_GALAXY} =====")
+
+    #skip the y/n figure questions for this check (they are part of the main run).
+    review = main.review_figure
+    main.review_figure = lambda *args, **kwargs: None
+    try:
+        row = main.run(REFERENCE_GALAXY)
+    finally:
+        main.review_figure = review
+
+    #compare each value with the reference.
+    print(f"\n{'quantity':14s} {'reference':>10s} {'automated':>10s} {'difference':>11s}")
+    failed = 0
+    for key, (value, allowed) in REFERENCE.items():
+        diff = row[key] - value
+        ok = abs(diff) <= allowed
+        failed += not ok
+        print(f"{key:14s} {value:10.3f} {row[key]:10.3f} {diff:11.3f}  {'PASS' if ok else 'FAIL'}")
+    print(f"status: {row['status']}  (expected ok)")
+    print("Reference check passed." if failed == 0 and row["status"] == "ok"
+          else f"Reference check FAILED: {failed} value(s) differ from the known answer.")
+
+
 '''
 Stages 1 and 2: choose a galaxy (downloaded or new), then run the pipeline.
 '''
@@ -71,6 +118,7 @@ def run_select_download_analyze():
 if __name__ == "__main__":
 
     #comment out a line to skip that stage.
+    run_reference_check()
     run_select_download_analyze()
 
     # TODO (stage 3): conclusions, results file, per-galaxy folders.

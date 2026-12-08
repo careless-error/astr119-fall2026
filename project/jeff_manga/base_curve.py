@@ -69,8 +69,13 @@ def initial_guesses(x, y, v, ba):
     #estimate the rotation scale as one fifth of the largest measured radius.
     h = 0.2 * np.max(np.hypot(x, y))
 
+    #CHANGE: guess the centre from the data instead of fixing it at the cube
+    #centre: the average position of the measured spaxels. H-alpha usually
+    #surrounds the galaxy's centre, so this lands near it; the fit refines it.
+    x0, y0 = np.mean(x), np.mean(y)
+
     #return the seven guesses in the model's parameter order.
-    return np.array([0.0, 0.0, pa, inc, v_max, h, v_bulk])
+    return np.array([x0, y0, pa, inc, v_max, h, v_bulk])
 
 
 '''

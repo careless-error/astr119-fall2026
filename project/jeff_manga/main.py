@@ -22,8 +22,7 @@ Status (what works now, and what still needs to be fixed):
                 (see the constants above screen_velocity_map).
               - no conclusion is drawn yet ("needs a halo" or not).
               - results are saved to data/results.csv only if kept (asked at
-                the end), and load_done does not read that file yet, so
-                finished galaxies are not skipped next time.
+                the end); "find a new galaxy" skips galaxies already in it.
               - figures all go into one figures/ folder, not one per galaxy.
     TODO (interface stage): command line only.
 """
@@ -158,10 +157,12 @@ def rotation_candidates(df, color_min=2, color_max=3.5, mass_min=9.5, mass_max=1
 Return the set of plateifu values already in RESULTS_FILE.
 '''
 def load_done():
-    # TODO (storage stage): placeholder, nothing is skipped yet.
-    #   1. if RESULTS_FILE does not exist, return an empty set
-    #   2. otherwise read it and return the plateifu column as a set
-    return set()
+    #no results file yet: nothing is finished.
+    if not RESULTS_FILE.exists():
+        return set()
+    #every galaxy with a kept row is finished, whatever its status.
+    #dtype=str keeps IDs such as "8138-9101" as text.
+    return set(pd.read_csv(RESULTS_FILE, dtype={"plateifu": str})["plateifu"])
 
 
 '''
@@ -309,7 +310,16 @@ def check_fit(fit):
               ("halo_rho0", disk_vs_halo.HALO_BOUNDS, 1),
               ("halo_r_c", disk_vs_halo.HALO_BOUNDS, 2)]
 
+    #CHANGE: when r_c lies outside the data, it is reported as a limit
+    #(fit_models sets halo_r_c_limit), so it is not checked here. if the halo
+    #is flat everywhere ("upper"), only rho0 * r_c^2 is measured, so rho0 is
+    #not checked either; the halo speed (check 5) is checked instead.
+    limit = fit["halo_r_c_limit"]
+    skip = {"lower": {"halo_r_c"}, "upper": {"halo_r_c", "halo_rho0"}}.get(limit, set())
+
     for key, (low, high), i in params:
+        if key in skip:
+            continue
         value, err = fit[key], fit[key + "_err"]
 
         #1. parameter stuck at a fit limit.
@@ -334,6 +344,12 @@ def check_fit(fit):
     if n > 0:
         flags.append(f"{n} other disk + halo solution(s) fit about equally well "
                      "(dashed on the plot): R_d, rho0 and r_c are not unique")
+
+    #5. the halo speed at the last radius must be measured, whatever r_c is:
+    #it is what shows whether a halo is needed.
+    if fit["v_halo_outer_err"] > MAX_RELATIVE_ERROR * fit["v_halo_outer"]:
+        flags.append(f"halo speed at the last radius undetermined: "
+                     f"{fit['v_halo_outer']:.0f} +/- {fit['v_halo_outer_err']:.0f} km/s")
     return flags
 
 
@@ -653,6 +669,16 @@ def run(plateifu):
     print(f"   disk + halo: reduced chi-squared {fit['halo_chi2_red']:.1f}")
     print(f"   BIC difference {fit['delta_bic']:.0f} (above 10 strongly prefers disk + halo)")
     print(f"   halo speed at {fit['r_outer_kpc']:.1f} kpc: {fit['v_halo_outer']:.0f} +/- {fit['v_halo_outer_err']:.0f} km/s")
+
+    #CHANGE: report the core radius as a limit when the data cannot measure it.
+    if fit["halo_r_c_limit"] == "lower":
+        print(f"   halo core radius: larger than {fit['r_outer_kpc']:.1f} kpc (the curve is still "
+              "rising at the last point, so the core is bigger than the data reach)")
+    elif fit["halo_r_c_limit"] == "upper":
+        print(f"   halo core radius: smaller than {fit['r_inner_kpc']:.1f} kpc (the halo is "
+              "already flat at the first point, so the core is smaller than the data resolve)")
+    else:
+        print(f"   halo core radius: {fit['halo_r_c']:.2f} +/- {fit['halo_r_c_err']:.2f} kpc")
     disk_vs_halo.plot_models(r_kpc, v_rot, v_rot_err, fit, plateifu)
     print(f"   saved figures/disk_vs_halo_{plateifu}.png")
     flag = review_figure("disk_vs_halo", plateifu,
