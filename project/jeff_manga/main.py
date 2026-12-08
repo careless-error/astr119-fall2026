@@ -450,14 +450,82 @@ def delete_other_galaxies():
     print(f"Deleted {len(files)} files. {FIRST_GALAXY} was kept.")
 
 
+# ========== text shared by the terminal and the browser interface ==========
+
+#explanation shown at the start of each step (with some of the science).
+EXPLAIN = {
+    "catalog": """The redshift z says how much the expansion of the universe has
+        stretched the galaxy's light: every wavelength is longer by a factor (1 + z).
+        It also gives the distance, which converts angles on the sky into kpc.
+        The stellar mass is estimated from the galaxy's brightness and colours.
+        The axis ratio b/a is how round the galaxy looks: a circular disk tilted
+        by an angle i looks squashed to b/a = cos(i), which gives a first guess
+        for the tilt (inclination).""",
+    "cube": """MaNGA observes each galaxy through a bundle of optical fibres,
+        so it records a full spectrum at every position. The data cube has two
+        sky directions (spaxels, 0.5 arcsec each) and one wavelength direction.
+        Averaging over wavelength turns the cube back into an ordinary picture.""",
+    "velocities": """H-alpha is light at 6564.6 Å from hydrogen gas that young, hot
+        stars have ionized. After removing the galaxy's redshift, any remaining
+        shift of the line is a Doppler shift from the gas moving toward us
+        (shorter wavelength, blue) or away from us (longer, red):
+        v = c (lambda - lambda_0) / lambda_0. The line centre is found as the
+        flux-weighted average wavelength of the 5 brightest bins. Spaxels where
+        the line is weak (signal-to-noise below 5) are left out.""",
+    "disk_fit": """The model is a thin, tilted, rotating disk. Gas at radius r moves
+        in a circle at speed V(r) = Vmax tanh(r / h), rising and then levelling
+        off. We only see the part of that motion along our line of sight:
+        v_observed = v_bulk + V(r) sin(i) cos(theta), where i is the tilt and theta
+        the angle around the disk from the major axis. The fit finds the
+        centre, position angle, inclination, Vmax, h and bulk velocity.""",
+    "rotation_curve": """Using the fitted tilt and centre, each spaxel's velocity is
+        corrected back to its true circular speed. Only spaxels near the major
+        axis are used: near the minor axis cos(theta) is close to 0, so dividing
+        by it would blow up the noise.""",
+    "disk_vs_halo": """For circular motion, gravity sets the speed: v^2 = G M(<r) / r,
+        where M(<r) is the mass inside radius r. If the stars were all the mass,
+        the speed would fall again beyond the bright disk (model A, red). In
+        real galaxies the speed often stays high far out, as Vera Rubin found
+        in the 1970s, which needs extra unseen mass: a dark-matter halo
+        (model B, blue). BIC compares the two fits and penalises the halo
+        model's two extra parameters.""",
+    "checks": """Automatic checks look for fits that should not be trusted: a
+        parameter stuck at its allowed limit, a parameter whose error is larger
+        than its value, a poor reduced chi-squared, or two different solutions
+        that fit equally well. Any figure you marked as wrong is listed too.""",
+}
+
+#what a correct version of each figure looks like.
+LOOK_FOR = {
+    "reconstructed_image": """a galaxy near the middle of a hexagon (the fibre bundle's shape),
+        brightest at its centre and fading outward, and roughly as squashed as
+        b/a suggests. An empty or patchy image means a problem with the cube.""",
+    "halpha_spectrum": """in the zoomed panel, three emission spikes: H-alpha in the middle and
+        the two weaker [N II] lines on either side (the right one about 3 times
+        stronger than the left). Each spike should sit on its dashed line,
+        which shows that the measured velocity is right. A galaxy with no
+        spikes has too little star-forming gas to measure.""",
+    "velocity_map": """one side of the galaxy red (moving away) and the opposite side blue
+        (moving toward us), with a smooth white band through the centre: the
+        pattern of a rotating disk. Speckled or random colours mean the
+        velocities are noise.""",
+    "rotation_curve": """points that rise from near 0 at the centre and level off, following
+        the red curve. Negative speeds, or two separate bands of points, mean
+        the fitted centre or tilt is off.""",
+    "disk_vs_halo": """the blue curve passing through the points at all radii. If the red
+        curve (stars only) falls below the outer points, the stars alone
+        cannot hold the gas in orbit at that speed: evidence for dark matter.""",
+}
+
 # ========== explanations and figure reviews ==========
 
 '''
 Print an explanation paragraph, wrapped and indented to fit the terminal.
+say is the function that shows the text (print by default).
 '''
-def explain(text):
-    print(textwrap.fill(" ".join(text.split()), width=88,
-                        initial_indent="   ", subsequent_indent="   "))
+def explain(text, say=print):
+    say(textwrap.fill(" ".join(text.split()), width=88,
+                      initial_indent="   ", subsequent_indent="   "))
 
 
 '''
@@ -495,86 +563,79 @@ def review_figure(name, plateifu, look_for):
 '''
 Run every step on one galaxy and return one row for the results file.
 Each step explains what it does, and each figure is shown for review.
+
+say:    function that shows each message (print by default; the browser
+        interface can collect the messages instead).
+review: function(name, plateifu, look_for) that reviews one figure and returns
+        a flag string or None (default review_figure asks y/n in the terminal;
+        the browser interface passes one that returns None and reviews the
+        figures on its results page instead).
 '''
-def run(plateifu):
+def run(plateifu, say=print, review=None):
 
     #start the row that will be saved for this galaxy.
     row = {"plateifu": plateifu, "date": date.today().isoformat(),
            "status": "", "flags": "", "notes": ""}
 
     #CHANGE: each step prints what it is doing and what it found.
-    print(f"\n=== Analyzing {plateifu} ===")
+    say(f"\n=== Analyzing {plateifu} ===")
+
+    #CHANGE: how figures are reviewed can be chosen; the terminal asks y/n.
+    if review is None:
+        review = review_figure
 
     #flags from the figure reviews and the fit checks; any flag means "needs review".
     review_flags = []
 
     #read the redshift, stellar mass, and axis ratio from the catalog.
-    print("\n1. Reading catalog values ...")
-    explain("""The redshift z says how much the expansion of the universe has
-        stretched the galaxy's light: every wavelength is longer by a factor (1 + z).
-        It also gives the distance, which converts angles on the sky into kpc.
-        The stellar mass is estimated from the galaxy's brightness and colours.
-        The axis ratio b/a is how round the galaxy looks: a circular disk tilted
-        by an angle i looks squashed to b/a = cos(i), which gives a first guess
-        for the tilt (inclination).""")
+    say("\n1. Reading catalog values ...")
+    explain(EXPLAIN["catalog"], say)
     z, mass_catalog, ba = velocity_map.catalog_values(plateifu)
-    print(f"   redshift z = {z:.4f}, catalog mass = {mass_catalog:.3g} (solar masses / h^2), b/a = {ba:.2f}")
-    print(f"   so the inclination guess is arccos({ba:.2f}) = {np.degrees(np.arccos(ba)):.0f} deg")
+    row.update(z=z, mass_catalog=mass_catalog, ba=ba,
+               inclination_guess=float(np.degrees(np.arccos(ba))))
+    say(f"   redshift z = {z:.4f}, catalog mass = {mass_catalog:.3g} (solar masses / h^2), b/a = {ba:.2f}")
+    say(f"   so the inclination guess is arccos({ba:.2f}) = {np.degrees(np.arccos(ba)):.0f} deg")
 
     #CHANGE: download the data cube if it is not already on disk.
-    print("\n2. Getting the data cube ...")
+    say("\n2. Getting the data cube ...")
     if velocity_map.cube_file(plateifu).exists():
-        print(f"   already downloaded: {velocity_map.cube_file(plateifu).relative_to(HERE)}")
+        say(f"   already downloaded: {velocity_map.cube_file(plateifu).relative_to(HERE)}")
     velocity_map.download_cube(plateifu)
 
     # ---------- velocity map ----------
 
     #load the cube and save an image of the galaxy as a check.
-    print("\n3. Loading the cube ...")
-    explain("""MaNGA observes each galaxy through a bundle of optical fibres,
-        so it records a full spectrum at every position. The data cube has two
-        sky directions (spaxels, 0.5 arcsec each) and one wavelength direction.
-        Averaging over wavelength turns the cube back into an ordinary picture.""")
+    say("\n3. Loading the cube ...")
+    explain(EXPLAIN["cube"], say)
     flux, ivar, wave = velocity_map.load_cube(plateifu)
-    print(f"   {flux.shape[1]} x {flux.shape[2]} spaxels, {flux.shape[0]} wavelengths "
+    say(f"   {flux.shape[1]} x {flux.shape[2]} spaxels, {flux.shape[0]} wavelengths "
           f"({wave[0]:.0f}-{wave[-1]:.0f} Å)")
     velocity_map.plot_reconstructed_image(flux, plateifu)
-    print(f"   saved figures/reconstructed_image_{plateifu}.png")
+    say(f"   saved figures/reconstructed_image_{plateifu}.png")
 
-    flag = review_figure("reconstructed_image", plateifu,
-        """a galaxy near the middle of a hexagon (the fibre bundle's shape),
-        brightest at its centre and fading outward, and roughly as squashed as
-        b/a suggests. An empty or patchy image means a problem with the cube.""")
+    flag = review("reconstructed_image", plateifu, LOOK_FOR["reconstructed_image"])
     if flag:
         review_flags.append(flag)
 
     #measure the H-alpha velocity in each spaxel, as 2-D maps (NaN where rejected).
-    print("\n4. Measuring the H-alpha velocity in each spaxel ...")
-    explain("""H-alpha is light at 6564.6 Å from hydrogen gas that young, hot
-        stars have ionized. After removing the galaxy's redshift, any remaining
-        shift of the line is a Doppler shift from the gas moving toward us
-        (shorter wavelength, blue) or away from us (longer, red):
-        v = c (lambda - lambda_0) / lambda_0. The line centre is found as the
-        flux-weighted average wavelength of the 5 brightest bins. Spaxels where
-        the line is weak (signal-to-noise below 5) are left out.""")
+    say("\n4. Measuring the H-alpha velocity in each spaxel ...")
+    explain(EXPLAIN["velocities"], say)
     x_map, y_map, v_map, ve_map = velocity_map.measure_velocities(flux, ivar, wave, z)
 
     #keep only spaxels with valid velocities, as 1-D arrays.
     x, y, v, ve = velocity_map.valid_spaxels(x_map, y_map, v_map, ve_map)
+    row.update(n_spaxels=len(v), n_spaxels_total=v_map.size)
     if len(v) > 0:
-        print(f"   kept {len(v)} of {v_map.size} spaxels (H-alpha S/N >= 5); "
+        row.update(v_min=float(np.min(v)), v_max=float(np.max(v)), ve_median=float(np.median(ve)))
+    if len(v) > 0:
+        say(f"   kept {len(v)} of {v_map.size} spaxels (H-alpha S/N >= 5); "
               f"velocities {np.min(v):.0f} to {np.max(v):.0f} km/s, typical error {np.median(ve):.1f} km/s")
 
     #CHANGE: plot and review the H-alpha spectrum before the skip checks,
     #so it is shown for every galaxy, including ones that are skipped.
     velocity_map.plot_halpha_spectrum(flux, wave, z, v_map, plateifu)
-    print(f"   saved figures/halpha_spectrum_{plateifu}.png")
-    flag = review_figure("halpha_spectrum", plateifu,
-        """in the zoomed panel, three emission spikes: H-alpha in the middle and
-        the two weaker [N II] lines on either side (the right one about 3 times
-        stronger than the left). Each spike should sit on its dashed line,
-        which shows that the measured velocity is right. A galaxy with no
-        spikes has too little star-forming gas to measure.""")
+    say(f"   saved figures/halpha_spectrum_{plateifu}.png")
+    flag = review("halpha_spectrum", plateifu, LOOK_FOR["halpha_spectrum"])
     if flag:
         review_flags.append(flag)
 
@@ -582,14 +643,14 @@ def run(plateifu):
     #for example a galaxy with little gas or star formation.
     #CHANGE: recorded as "skipped" instead of failing in the plots below.
     if len(v) == 0:
-        print("   no spaxel has a strong enough H-alpha line: galaxy skipped")
+        say("   no spaxel has a strong enough H-alpha line: galaxy skipped")
         row.update(status="skipped", flags="no usable H-alpha spaxels")
         return row
 
     #stop early if the map is not good enough to fit.
     flags = screen_velocity_map(x, y, v, ve)
     if flags:
-        print("   skipped: " + "; ".join(flags))
+        say("   skipped: " + "; ".join(flags))
         row.update(status="skipped", flags=";".join(flags))
         return row
 
@@ -597,42 +658,28 @@ def run(plateifu):
     #H-alpha spaxel sit where its measured velocity predicts.
     #CHANGE: plotted after the checks, so there is always a spaxel to plot.
     velocity_map.plot_velocity_map(v_map, ve_map, plateifu)
-    print(f"   saved figures/velocity_map_{plateifu}.png")
-    flag = review_figure("velocity_map", plateifu,
-        """one side of the galaxy red (moving away) and the opposite side blue
-        (moving toward us), with a smooth white band through the centre: the
-        pattern of a rotating disk. Speckled or random colours mean the
-        velocities are noise.""")
+    say(f"   saved figures/velocity_map_{plateifu}.png")
+    flag = review("velocity_map", plateifu, LOOK_FOR["velocity_map"])
     if flag:
         review_flags.append(flag)
 
     # ---------- velocity-field fit ----------
 
     #fit the disk geometry and extract speeds near the major axis.
-    print("\n5. Fitting a rotating-disk model to the velocity map ...")
-    explain("""The model is a thin, tilted, rotating disk. Gas at radius r moves
-        in a circle at speed V(r) = Vmax tanh(r / h), rising and then levelling
-        off. We only see the part of that motion along our line of sight:
-        v_observed = v_bulk + V(r) sin(i) cos(theta), where i is the tilt and theta
-        the angle around the disk from the major axis. The fit finds the
-        centre, position angle, inclination, Vmax, h and bulk velocity.""")
+    say("\n5. Fitting a rotating-disk model to the velocity map ...")
+    explain(EXPLAIN["disk_fit"], say)
     vf, best_par = base_curve.fit_velocity_field(x, y, v, ve, ba)
     for name, value in zip(vf.par_name, best_par):
-        print(f"   {name}: {value:.2f}")
+        say(f"   {name}: {value:.2f}")
 
-    print("\n6. Extracting the rotation curve (spaxels within 30 deg of the major axis) ...")
-    explain("""Using the fitted tilt and centre, each spaxel's velocity is
-        corrected back to its true circular speed. Only spaxels near the major
-        axis are used: near the minor axis cos(theta) is close to 0, so dividing
-        by it would blow up the noise.""")
+    say("\n6. Extracting the rotation curve (spaxels within 30 deg of the major axis) ...")
+    explain(EXPLAIN["rotation_curve"], say)
     r, v_rot, v_rot_err = base_curve.extract_rotation_curve(vf, best_par)
-    print(f"   {len(r)} points, radius {r.min():.1f} to {r.max():.1f} pixels")
+    row.update(r_min_pix=float(r.min()), r_max_pix=float(r.max()))
+    say(f"   {len(r)} points, radius {r.min():.1f} to {r.max():.1f} pixels")
     base_curve.plot_rotation_curve(vf, best_par, r, v_rot, v_rot_err, plateifu)
-    print(f"   saved figures/rotation_curve_{plateifu}.png")
-    flag = review_figure("rotation_curve", plateifu,
-        """points that rise from near 0 at the centre and level off, following
-        the red curve. Negative speeds, or two separate bands of points, mean
-        the fitted centre or tilt is off.""")
+    say(f"   saved figures/rotation_curve_{plateifu}.png")
+    flag = review("rotation_curve", plateifu, LOOK_FOR["rotation_curve"])
     if flag:
         review_flags.append(flag)
 
@@ -645,7 +692,7 @@ def run(plateifu):
     #stop early if the rotation curve is not good enough to fit.
     flags = screen_rotation_curve(r, v_rot, v_rot_err)
     if flags:
-        print("   skipped: " + "; ".join(flags))
+        say("   skipped: " + "; ".join(flags))
         row.update(status="skipped", flags=";".join(flags))
         return row
 
@@ -655,36 +702,27 @@ def run(plateifu):
     r_kpc, stellar_mass = disk_vs_halo.to_physical_units(r, z, mass_catalog)
 
     #fit both models and plot them.
-    print("\n7. Fitting stellar disk vs. disk + dark-matter halo ...")
-    explain("""For circular motion, gravity sets the speed: v^2 = G M(<r) / r,
-        where M(<r) is the mass inside radius r. If the stars were all the mass,
-        the speed would fall again beyond the bright disk (model A, red). In
-        real galaxies the speed often stays high far out, as Vera Rubin found
-        in the 1970s, which needs extra unseen mass: a dark-matter halo
-        (model B, blue). BIC compares the two fits and penalises the halo
-        model's two extra parameters.""")
-    print(f"   radius {r_kpc.min():.1f} to {r_kpc.max():.1f} kpc; stellar mass {stellar_mass:.3g} solar masses")
+    say("\n7. Fitting stellar disk vs. disk + dark-matter halo ...")
+    explain(EXPLAIN["disk_vs_halo"], say)
+    say(f"   radius {r_kpc.min():.1f} to {r_kpc.max():.1f} kpc; stellar mass {stellar_mass:.3g} solar masses")
     fit = disk_vs_halo.fit_models(r_kpc, v_rot, v_rot_err, stellar_mass)
-    print(f"   disk only:   reduced chi-squared {fit['disk_chi2_red']:.1f}")
-    print(f"   disk + halo: reduced chi-squared {fit['halo_chi2_red']:.1f}")
-    print(f"   BIC difference {fit['delta_bic']:.0f} (above 10 strongly prefers disk + halo)")
-    print(f"   halo speed at {fit['r_outer_kpc']:.1f} kpc: {fit['v_halo_outer']:.0f} +/- {fit['v_halo_outer_err']:.0f} km/s")
+    say(f"   disk only:   reduced chi-squared {fit['disk_chi2_red']:.1f}")
+    say(f"   disk + halo: reduced chi-squared {fit['halo_chi2_red']:.1f}")
+    say(f"   BIC difference {fit['delta_bic']:.0f} (above 10 strongly prefers disk + halo)")
+    say(f"   halo speed at {fit['r_outer_kpc']:.1f} kpc: {fit['v_halo_outer']:.0f} +/- {fit['v_halo_outer_err']:.0f} km/s")
 
     #CHANGE: report the core radius as a limit when the data cannot measure it.
     if fit["halo_r_c_limit"] == "lower":
-        print(f"   halo core radius: larger than {fit['r_outer_kpc']:.1f} kpc (the curve is still "
+        say(f"   halo core radius: larger than {fit['r_outer_kpc']:.1f} kpc (the curve is still "
               "rising at the last point, so the core is bigger than the data reach)")
     elif fit["halo_r_c_limit"] == "upper":
-        print(f"   halo core radius: smaller than {fit['r_inner_kpc']:.1f} kpc (the halo is "
+        say(f"   halo core radius: smaller than {fit['r_inner_kpc']:.1f} kpc (the halo is "
               "already flat at the first point, so the core is smaller than the data resolve)")
     else:
-        print(f"   halo core radius: {fit['halo_r_c']:.2f} +/- {fit['halo_r_c_err']:.2f} kpc")
+        say(f"   halo core radius: {fit['halo_r_c']:.2f} +/- {fit['halo_r_c_err']:.2f} kpc")
     disk_vs_halo.plot_models(r_kpc, v_rot, v_rot_err, fit, plateifu)
-    print(f"   saved figures/disk_vs_halo_{plateifu}.png")
-    flag = review_figure("disk_vs_halo", plateifu,
-        """the blue curve passing through the points at all radii. If the red
-        curve (stars only) falls below the outer points, the stars alone
-        cannot hold the gas in orbit at that speed: evidence for dark matter.""")
+    say(f"   saved figures/disk_vs_halo_{plateifu}.png")
+    flag = review("disk_vs_halo", plateifu, LOOK_FOR["disk_vs_halo"])
     if flag:
         review_flags.append(flag)
 
@@ -694,22 +732,19 @@ def run(plateifu):
     #fit_models returns a dict of numbers for the results row.
     # TODO (conclusion stage): decide "needs a halo" or not from delta_bic and
     #   the halo speed, and add that conclusion to the row.
-    print("\n8. Checking the fits ...")
-    explain("""Automatic checks look for fits that should not be trusted: a
-        parameter stuck at its allowed limit, a parameter whose error is larger
-        than its value, a poor reduced chi-squared, or two different solutions
-        that fit equally well. Any figure you marked as wrong is listed too.""")
+    say("\n8. Checking the fits ...")
+    explain(EXPLAIN["checks"], say)
     flags = review_flags + check_fit(fit)
     for flag in flags:
-        print(f"   FLAG: {flag}")
+        say(f"   FLAG: {flag}")
     if not flags:
-        print("   no problems found")
+        say("   no problems found")
     #the alternative solutions are arrays, not single numbers, so they are
     #left out of the results row (their count is kept).
     fit.pop("similar_solutions")
     row.update(fit)
     row.update(status="needs review" if flags else "ok", flags=";".join(flags))
-    print(f"   status: {row['status']}")
+    say(f"   status: {row['status']}")
     return row
 
 
