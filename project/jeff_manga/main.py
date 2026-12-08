@@ -416,13 +416,10 @@ def choose_galaxy():
 
 
 '''
-Delete every downloaded galaxy except FIRST_GALAXY: its cube in cubes/
-(including unfinished .part downloads) and its figures in figures/.
-Lists the files and asks for confirmation first. The results file is not changed.
+Return the files that belong to every downloaded galaxy except FIRST_GALAXY:
+cubes in cubes/ (including unfinished .part downloads) and figures in figures/.
 '''
-def delete_other_galaxies():
-
-    #collect the files that belong to other galaxies.
+def other_galaxy_files():
     files = []
     for path in sorted(velocity_map.CUBE_DIR.glob("manga-*-LOGCUBE.fits*")):
         if not path.name.startswith(f"manga-{FIRST_GALAXY}-"):
@@ -430,6 +427,19 @@ def delete_other_galaxies():
     for path in sorted(velocity_map.FIG_DIR.glob("*.png")):
         if not path.stem.endswith(f"_{FIRST_GALAXY}"):
             files.append(path)
+    return files
+
+
+'''
+Delete every downloaded galaxy except FIRST_GALAXY (the files listed by
+other_galaxy_files). Lists the files and asks for confirmation first.
+The results file is not changed.
+'''
+def delete_other_galaxies():
+
+    #collect the files that belong to other galaxies.
+    #CHANGE: the list comes from other_galaxy_files, shared with the browser interface.
+    files = other_galaxy_files()
 
     if not files:
         print(f"Nothing to delete: only {FIRST_GALAXY} is on disk.")
