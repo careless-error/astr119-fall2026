@@ -2,7 +2,16 @@
 Load a MaNGA data cube, find H-alpha, and measure the gas velocity in each spaxel.
 
 A spaxel ("spatial pixel") is one 0.5" x 0.5" position on the sky in the data
-cube; each spaxel has its own full spectrum, so each gives one velocity.
+cube. Each spaxel has its own full spectrum, so each gives one velocity.
+
+H-alpha can appear in a spectrum in two ways:
+  - emission (a spike): glowing gas lit up by young, hot stars. This is
+    common in the disk, and it is what the velocities are measured from.
+  - absorption (a dip): light absorbed in the atmospheres of older stars.
+    This is common in the bulge at the centre, where there may be no
+    H-alpha emission spike at all.
+Spaxels whose H-alpha spike is too weak (S/N below 5) are rejected, so most
+kept spaxels are in the star-forming disk rather than the centre.
 """
 
 from pathlib import Path
@@ -293,10 +302,20 @@ def plot_reconstructed_image(flux, plateifu):
 
 '''
 Save the spectrum of the spaxel with the strongest H-alpha emission, with a
-zoom on H-alpha and [N II]. Checks that the emission lines appear where the
-redshift z and that spaxel's measured velocity predict.
+zoom on H-alpha and [N II]. This checks the velocity measurement:
+H-alpha and both [N II] lines should sit on the dashed lines.
+  - the central spaxel is not used, because the centre can show H-alpha in
+    absorption, with no emission spike to compare against.
+  - the expected lines are shifted by the spaxel's own measured velocity,
+    not just the galaxy's redshift z. Rotation moves each part of the disk
+    toward or away from us, which shifts its lines by a few angstroms
+    (about 2 Å for every 100 km/s).
+  - the check needs the velocity map, so it runs after the velocities
+    are measured.
+
 flux is the masked cube; wave is the observed wavelength in angstroms.
-v is the 2-D velocity map from measure_velocities (km/s, NaN where rejected).
+z is the galaxy's redshift. v is the 2-D velocity map from
+measure_velocities (km/s, NaN where rejected).
 '''
 def plot_halpha_spectrum(flux, wave, z, v, plateifu):
 
