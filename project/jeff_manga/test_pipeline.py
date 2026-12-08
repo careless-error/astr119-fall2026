@@ -1,15 +1,15 @@
 """
-Test the whole program on a new galaxy:
-    1. select a galaxy whose data cube is not on disk yet
-    2. download its cube from the SDSS archive
-    3. run the pipeline on the new cube
-    4. print the results and show the figures
+Test the whole program:
+    1. choose a downloaded galaxy, or find a new one (its cube is downloaded
+       from the SDSS archive into jeff_manga/cubes, about 100-200 MB)
+    2. run the pipeline on it
+    3. print the results and show the figures
+    4. keep or discard the results
 
 Run from the jeff_manga folder:
     python test_pipeline.py
 
-Each run downloads one new cube (about 100-200 MB) into jeff_manga/cubes.
-Close the figure window to finish.
+Close the figure window to continue to the keep/discard question.
 """
 
 import matplotlib.pyplot as plt
@@ -40,36 +40,30 @@ def show_galaxy_figures(plateifu):
 
 
 '''
-Stages 1 and 2: select a new galaxy, download it, and run the pipeline.
+Stages 1 and 2: choose a galaxy (downloaded or new), then run the pipeline.
 '''
 def run_select_download_analyze():
 
-    # ---------- 1. select ----------
-    candidates = main.rotation_candidates(main.load_catalog())
-    print(f"{len(candidates)} candidates. Top 5:")
-    print(candidates[["plateifu", "nsa_z", "nsa_elpetro_ba", "ifudesignsize"]]
-          .head(5).to_string(index=False))
-
-    #treat galaxies whose cube is already on disk as done, so a new one is picked.
-    # TODO (stage 3): use main.load_done() once the results file exists.
-    done = {plateifu for plateifu in candidates["plateifu"]
-            if velocity_map.cube_file(plateifu).exists()}
-    plateifu = main.next_galaxy(candidates, done)
-    print(f"\nAlready on disk: {sorted(done)}")
+    # ---------- 1. choose ----------
+    plateifu = main.choose_galaxy()
+    if plateifu is None:
+        print("No new galaxies left in the catalog.")
+        return
     print(f"Selected: {plateifu}")
 
-    # ---------- 2 and 3. download and analyze ----------
-    #main.run downloads the cube first, then runs every step.
+    # ---------- 2. download (if new) and analyze ----------
+    #main.run downloads the cube first if it is not in cubes/, then runs every step.
     row = main.run(plateifu)
-    print(f"Cube saved: {velocity_map.cube_file(plateifu)}")
+    print(f"Cube used: {velocity_map.cube_file(plateifu)}")
 
-    # ---------- 4. results ----------
+    # ---------- 3. results ----------
     print("\nResults:")
     for key, value in row.items():
         print(f"  {key}: {value}")
 
     show_galaxy_figures(plateifu)
 
+    # ---------- 4. keep or discard ----------
     #ask whether to keep (save to main.RESULTS_FILE) or discard the results.
     main.ask_keep_or_discard(row)
 

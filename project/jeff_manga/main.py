@@ -264,8 +264,41 @@ def pick_galaxy():
     candidates = rotation_candidates(drpall)
 
     #skip galaxies that are already in the results file.
-    done = load_done()
+    #CHANGE: also skip galaxies already downloaded, so the pick is a new galaxy.
+    done = load_done() | set(velocity_map.downloaded_galaxies())
     return next_galaxy(candidates, done)
+
+
+#the reference galaxy from notebooks 1-3, always listed first in the menu.
+FIRST_GALAXY = "8138-9101"
+
+
+'''
+Ask which galaxy to analyze: one already downloaded (FIRST_GALAXY first,
+then the rest), or a new one chosen from the catalog by pick_galaxy.
+Returns the plateifu, or None if no new galaxy is left.
+'''
+def choose_galaxy():
+
+    #list the downloaded galaxies with the reference galaxy first.
+    downloaded = velocity_map.downloaded_galaxies()
+    if FIRST_GALAXY in downloaded:
+        downloaded.remove(FIRST_GALAXY)
+        downloaded.insert(0, FIRST_GALAXY)
+
+    print("Downloaded galaxies:")
+    for number, plateifu in enumerate(downloaded, start=1):
+        print(f"  {number}. {plateifu}")
+    print("  n. find a new galaxy from the catalog (downloads its cube)")
+
+    #ask until the answer is a listed number or n.
+    while True:
+        answer = input("Choose: ").strip().lower()
+        if answer == "n":
+            return pick_galaxy()
+        if answer.isdigit() and 1 <= int(answer) <= len(downloaded):
+            return downloaded[int(answer) - 1]
+        print(f"Please type a number from 1 to {len(downloaded)}, or n.")
 
 
 '''
@@ -353,11 +386,12 @@ def run(plateifu):
 
 if __name__ == "__main__":
 
-    #use the galaxy given on the command line, or pick the next one.
+    #use the galaxy given on the command line, or ask which one to run.
+    #CHANGE: asks to choose a downloaded galaxy or find a new one.
     if len(sys.argv) > 1:
         plateifu = sys.argv[1]
     else:
-        plateifu = pick_galaxy()
+        plateifu = choose_galaxy()
 
     #stop if every candidate is done.
     if plateifu is None:

@@ -59,14 +59,28 @@ SAS_CUBE_URL = ("https://data.sdss.org/sas/dr17/manga/spectro/redux/v3_1_1/"
 
 
 '''
-Return the path to the galaxy's downloaded LOGCUBE file (.fits.gz) in
-CUBE_DIR (jeff_manga/cubes). This is the file download_cube creates; the
-program only uses downloaded cubes. The cube files are large and are not
-committed (see .gitignore).
+Return the path to the galaxy's LOGCUBE file in CUBE_DIR (jeff_manga/cubes).
+astropy reads the uncompressed .fits and the compressed .fits.gz the same way.
+If neither exists, returns the .fits.gz path that download_cube would create
+(the SDSS archive only provides .fits.gz). The cube files are large and are
+not committed (see .gitignore).
 '''
 def cube_file(plateifu):
-    #CHANGE: only the downloaded .fits.gz cube in CUBE_DIR is used.
+    #CHANGE: any cube in CUBE_DIR is used, .fits or .fits.gz.
+    plain = CUBE_DIR / f"manga-{plateifu}-LOGCUBE.fits"
+    if plain.exists():
+        return plain
     return CUBE_DIR / f"manga-{plateifu}-LOGCUBE.fits.gz"
+
+
+'''
+Return the plateifu of every cube already in CUBE_DIR, as a sorted list.
+'''
+def downloaded_galaxies():
+    names = {path.name.split("-LOGCUBE")[0].removeprefix("manga-")
+             for path in CUBE_DIR.glob("manga-*-LOGCUBE.fits*")
+             if not path.name.endswith(".part")}   #skip unfinished downloads
+    return sorted(names)
 
 
 '''
