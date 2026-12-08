@@ -70,6 +70,9 @@ def run_select_download_analyze():
 
     show_galaxy_figures(plateifu)
 
+    #ask whether to keep (save to main.RESULTS_FILE) or discard the results.
+    main.ask_keep_or_discard(row)
+
 
 if __name__ == "__main__":
 

@@ -20,8 +20,9 @@ Status (what works now, and what still needs to be fixed):
     TODO (conclusion/storage stage):
               - the checks are placeholders that pass every galaxy.
               - no conclusion is drawn yet ("needs a halo" or not).
-              - results are only printed; save_result does not write a file,
-                so finished galaxies are not skipped next time.
+              - results are saved to data/results.csv only if kept (asked at
+                the end), and load_done does not read that file yet, so
+                finished galaxies are not skipped next time.
               - figures all go into one figures/ folder, not one per galaxy.
     TODO (interface stage): command line only.
 """
@@ -180,12 +181,40 @@ def next_galaxy(candidates, done):
 
 '''
 Append one dict (plateifu, status, parameters, chi2, flags, notes) to RESULTS_FILE.
+Earlier rows are kept. Rows can have different columns (a skipped galaxy has
+no fit values); missing values are left blank.
 '''
 def save_result(row):
-    # TODO (storage stage): placeholder, the row is only printed in __main__.
-    #   1. append, don't overwrite: write the header only if the file is new
-    #   2. save skipped galaxies too, with the reason in 'notes'
-    print(f"(not saved yet: results file still to be written) {RESULTS_FILE}")
+    new = pd.DataFrame([row])
+    if RESULTS_FILE.exists():
+        new = pd.concat([pd.read_csv(RESULTS_FILE), new], ignore_index=True)
+    RESULTS_FILE.parent.mkdir(exist_ok=True)
+    new.to_csv(RESULTS_FILE, index=False)
+    print(f"Saved to {RESULTS_FILE}")
+
+
+'''
+Ask whether to keep or discard this galaxy's results.
+Keep: append the row to RESULTS_FILE. Discard: save nothing.
+Returns True if the results were kept.
+'''
+def ask_keep_or_discard(row):
+    while True:
+        try:
+            answer = input(f"\nKeep or discard the results for {row['plateifu']}? [k/d]: ")
+        except EOFError:
+            #no keyboard input available (e.g. run from another program): discard.
+            answer = "d"
+        answer = answer.strip().lower()
+        if answer in ("k", "keep"):
+            save_result(row)
+            return True
+        if answer in ("d", "discard"):
+            print("Discarded: nothing saved.")
+            # TODO: the figures for this galaxy are still in figures/; decide
+            #   whether discarding should delete them too.
+            return False
+        print("Please type k or d.")
 
 
 # ========== checks (each returns a list of flags; empty means "ok") ==========
@@ -346,7 +375,8 @@ if __name__ == "__main__":
         row = {"plateifu": plateifu, "date": date.today().isoformat(),
                "status": "error", "flags": "", "notes": repr(err)}
 
-    #save the row and mark the galaxy as done.
-    save_result(row)
+    #show the results, then ask whether to keep them.
+    #CHANGE: the row is saved only if the user chooses to keep it.
     for key, value in row.items():
         print(f"  {key}: {value}")
+    ask_keep_or_discard(row)
