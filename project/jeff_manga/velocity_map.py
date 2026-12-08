@@ -28,6 +28,9 @@ MANGA_DIR = HERE.parent / "manga"
 CATALOG_FILE = MANGA_DIR / "drpall-v3_1_1.fits"
 FIG_DIR = HERE / "figures"
 
+#CHANGE: data cubes are downloaded to, and read from, their own folder in jeff_manga.
+CUBE_DIR = HERE / "cubes"
+
 #use H-alpha's vacuum wavelength, in angstroms.
 #H-alpha is light from hydrogen when its electron drops from level 3 to level 2.
 #it is strongest where young, hot stars ionize the gas around them.
@@ -56,22 +59,23 @@ SAS_CUBE_URL = ("https://data.sdss.org/sas/dr17/manga/spectro/redux/v3_1_1/"
 
 
 '''
-Return the path to the galaxy's LOGCUBE file.
+Return the path to the galaxy's LOGCUBE file in CUBE_DIR (jeff_manga/cubes).
 The cube files are large and are not committed (see .gitignore).
 Accepts an uncompressed .fits cube or a downloaded .fits.gz cube.
 If neither exists, returns the .fits.gz path that download_cube would create.
 '''
 def cube_file(plateifu):
     #CHANGE: also looks for the compressed .fits.gz file from download_cube.
-    plain = MANGA_DIR / f"manga-{plateifu}-LOGCUBE.fits"
+    #CHANGE: looks in CUBE_DIR instead of ../manga.
+    plain = CUBE_DIR / f"manga-{plateifu}-LOGCUBE.fits"
     if plain.exists():
         return plain
-    return MANGA_DIR / f"manga-{plateifu}-LOGCUBE.fits.gz"
+    return CUBE_DIR / f"manga-{plateifu}-LOGCUBE.fits.gz"
 
 
 '''
 Download the galaxy's LOGCUBE (about 100-200 MB) from the SDSS archive into
-MANGA_DIR, unless it is already there. Returns the path to the cube.
+CUBE_DIR (jeff_manga/cubes), unless it is already there. Returns the path to the cube.
 The file is written under a temporary ".part" name and renamed only when the
 download is complete, so an interrupted download is never used as a cube.
 astropy reads the compressed .fits.gz file directly.
@@ -87,6 +91,9 @@ def download_cube(plateifu):
     plate = plateifu.split("-")[0]
     url = SAS_CUBE_URL.format(plate=plate, plateifu=plateifu)
     part = path.with_name(path.name + ".part")
+
+    #create the cubes folder the first time a cube is downloaded.
+    CUBE_DIR.mkdir(exist_ok=True)
 
     print(f"Downloading {url}")
     with requests.get(url, stream=True, timeout=60) as response:

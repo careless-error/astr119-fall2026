@@ -16,7 +16,7 @@ Status (what works now, and what still needs to be fixed):
     working:  galaxy selection from the catalog, velocity map, velocity-field
               fit, disk vs disk + halo fit, and all figures.
     downloads: a missing cube is downloaded from the SDSS archive into
-              ../manga (velocity_map.download_cube).
+              jeff_manga/cubes (velocity_map.download_cube).
     TODO (conclusion/storage stage):
               - the checks are placeholders that pass every galaxy.
               - no conclusion is drawn yet ("needs a halo" or not).

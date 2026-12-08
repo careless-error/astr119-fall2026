@@ -8,7 +8,7 @@ Test the whole program on a new galaxy:
 Run from the jeff_manga folder:
     python test_pipeline.py
 
-Each run downloads one new cube (about 100-200 MB) into ../manga.
+Each run downloads one new cube (about 100-200 MB) into jeff_manga/cubes.
 Close the figure window to finish.
 """
 
