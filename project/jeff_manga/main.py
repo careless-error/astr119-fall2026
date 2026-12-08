@@ -230,8 +230,6 @@ MIN_CURVE_POINTS = 30      #fewest rotation-curve points worth fitting
 MIN_CURVE_RADIUS = 10      #pixels (5 arcsec): the curve must reach at least this far
 MAX_RELATIVE_ERROR = 1.0   #a parameter whose error is larger than its value is undetermined
 CHI2_RED_LOW, CHI2_RED_HIGH = 0.2, 3.0   #acceptable reduced chi-squared range
-SIMILAR_SOLUTIONS = 4      #two solutions closer than this (chi-squared / reduced
-                           #chi-squared, about 2 sigma) fit about equally well
 
 
 '''
@@ -330,11 +328,12 @@ def check_fit(fit):
                      f"{CHI2_RED_LOW}-{CHI2_RED_HIGH}")
 
     #4. a different disk + halo solution fits about as well, so the best-fit
-    #parameters are not unique. the chi-squared difference is divided by the
-    #reduced chi-squared so it is in units of the actual scatter.
-    alt = fit["halo_chi2_alt"]
-    if np.isfinite(alt) and (alt - fit["halo_chi2"]) / chi2_red < SIMILAR_SOLUTIONS:
-        flags.append("another disk + halo solution fits about equally well")
+    #parameters are not unique. fit_models decides which solutions count
+    #(rule: disk_vs_halo.SIMILAR_SOLUTIONS); they are drawn dashed on the plot.
+    n = fit["n_similar_solutions"]
+    if n > 0:
+        flags.append(f"{n} other disk + halo solution(s) fit about equally well "
+                     "(dashed on the plot): R_d, rho0 and r_c are not unique")
     return flags
 
 
@@ -673,6 +672,9 @@ def run(plateifu):
         print(f"   FLAG: {flag}")
     if not flags:
         print("   no problems found")
+    #the alternative solutions are arrays, not single numbers, so they are
+    #left out of the results row (their count is kept).
+    fit.pop("similar_solutions")
     row.update(fit)
     row.update(status="needs review" if flags else "ok", flags=";".join(flags))
     print(f"   status: {row['status']}")

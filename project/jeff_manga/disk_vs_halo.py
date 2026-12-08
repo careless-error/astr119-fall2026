@@ -30,6 +30,11 @@ G = 4.30091e-6
 DISK_BOUNDS = ([0.05], [100])
 HALO_BOUNDS = ([0.05, 1e-10, 0.05], [100, 100, 100])
 
+#another disk + halo solution "fits about equally well" if its chi-squared is
+#within this amount of the best, after dividing by the reduced chi-squared so
+#the difference is in units of the actual scatter (4 is about 2 sigma).
+SIMILAR_SOLUTIONS = 4
+
 
 '''
 Return radii in kpc and the stellar mass in solar masses.
@@ -202,6 +207,15 @@ def fit_models(r_kpc, v_rot, v_rot_err, stellar_mass):
             chi_halo_alt = chi
             break
 
+    #CHANGE: keep every distinct solution that fits about equally well, so it
+    #can be drawn on the plot and flagged. a clean fit has none.
+    similar = []
+    for chi, par, _ in halo_results[1:]:
+        close = (chi - chi_halo) / chi_red_halo < SIMILAR_SOLUTIONS
+        new = all(abs(par[0] - kept[0]) > 0.1 * kept[0] for kept in [halo_par] + similar)
+        if close and new:
+            similar.append(par)
+
     disk_err = np.sqrt(np.diag(disk_cov))
     halo_err = np.sqrt(np.diag(halo_cov))
 
@@ -218,6 +232,10 @@ def fit_models(r_kpc, v_rot, v_rot_err, stellar_mass):
         "halo_r_c": r_c, "halo_r_c_err": halo_err[2],
         "halo_chi2": chi_halo, "halo_chi2_red": chi_red_halo, "halo_bic": bic_halo,
         "halo_chi2_alt": chi_halo_alt,
+        "n_similar_solutions": len(similar),
+        #parameter arrays [R_d, rho0, r_c] of those solutions, for the plot.
+        #not a plain number, so main.run removes it before saving the results row.
+        "similar_solutions": similar,
         #speeds at the outermost radius (km/s)
         "v_disk_only_outer": float(v_disk(r_outer, disk_par[0], stellar_mass)),
         "v_halo_outer": float(v_halo(r_outer, rho0, r_c)),
@@ -244,6 +262,15 @@ def plot_models(r_kpc, v_rot, v_rot_err, fit, plateifu):
     ax.errorbar(r_kpc, v_rot, yerr=v_rot_err, fmt=".", alpha=0.4, label="Measurements")
     ax.plot(r_model, v_model_disk, color="red", label="Stellar disk")
     ax.plot(r_model, v_model_halo, color="blue", label="Stellar disk + halo")
+
+    #CHANGE: draw other disk + halo solutions that fit about equally well
+    #(dashed), so it is clear the best-fit parameters are not unique.
+    #nothing extra is drawn for a clean fit.
+    for i, par in enumerate(fit.get("similar_solutions", [])):
+        R_d, rho0, r_c = par
+        label = "Other disk + halo solution (fits about as well)" if i == 0 else None
+        ax.plot(r_model, v_total(r_model, R_d, rho0, r_c, m), color="blue",
+                ls="--", alpha=0.6, label=label)
     ax.set_xlabel("Radius (kpc)")
     ax.set_ylabel("Rotation speed (km/s)")
     ax.set_title(f"Disk vs. disk + halo: {plateifu}")
