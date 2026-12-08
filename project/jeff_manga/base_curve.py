@@ -15,7 +15,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "manga"))
 import mangaRotCurves
 
-FIG_DIR = HERE / "figures"
+#CHANGE: figures are saved in each galaxy's folder (velocity_map.figure_path).
+from velocity_map import figure_path
 
 #extra velocity error (km/s) added in quadrature to every spaxel for the fit.
 #the measured errors include only the noise in the spectrum, but the gas also
@@ -179,5 +180,5 @@ def plot_rotation_curve(vf, best_par, r, v_rot, v_rot_err, plateifu):
     #save the figure.
     #CHANGE: close the figure instead of showing it, so batch runs do not pause.
     fig.tight_layout()
-    fig.savefig(FIG_DIR / f"rotation_curve_{plateifu}.png", dpi=200)
+    fig.savefig(figure_path("rotation_curve", plateifu), dpi=200)
     plt.close(fig)

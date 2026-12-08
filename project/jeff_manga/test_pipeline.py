@@ -28,7 +28,7 @@ def show_galaxy_figures(plateifu):
     for ax in axes.flat:
         ax.axis("off")
     for ax, name in zip(axes.flat, names):
-        path = velocity_map.FIG_DIR / f"{name}_{plateifu}.png"
+        path = velocity_map.figure_path(name, plateifu)
         if path.exists():
             ax.imshow(plt.imread(path))
             ax.set_title(name)

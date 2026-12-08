@@ -26,7 +26,9 @@ from astropy.constants import c
 HERE = Path(__file__).resolve().parent
 MANGA_DIR = HERE.parent / "manga"
 CATALOG_FILE = MANGA_DIR / "drpall-v3_1_1.fits"
-FIG_DIR = HERE / "figures"
+#CHANGE: each galaxy has its own folder, galaxies/<plateifu>/, for its
+#figures and (if kept) its result row. replaces the shared figures/ folder.
+GALAXY_DIR = HERE / "galaxies"
 
 #CHANGE: data cubes are downloaded to, and read from, their own folder in jeff_manga.
 CUBE_DIR = HERE / "cubes"
@@ -57,6 +59,24 @@ C_KMS = c.to("km/s").value
 SAS_CUBE_URL = ("https://data.sdss.org/sas/dr17/manga/spectro/redux/v3_1_1/"
                 "{plate}/stack/manga-{plateifu}-LOGCUBE.fits.gz")
 
+
+
+'''
+Return this galaxy's folder, galaxies/<plateifu>/. The folder is created the
+first time it is needed; after that the same folder is reused.
+'''
+def galaxy_dir(plateifu):
+    folder = GALAXY_DIR / plateifu
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+'''
+Return the path of one of a galaxy's figures, e.g.
+figure_path("velocity_map", "8138-9101") -> galaxies/8138-9101/velocity_map_8138-9101.png
+'''
+def figure_path(name, plateifu):
+    return galaxy_dir(plateifu) / f"{name}_{plateifu}.png"
 
 '''
 Return the path to the galaxy's LOGCUBE file in CUBE_DIR (jeff_manga/cubes).
@@ -376,7 +396,7 @@ def plot_velocity_map(v, ve, plateifu):
     #save the map.
     #CHANGE: close the figure instead of showing it, so batch runs do not pause.
     fig.tight_layout()
-    fig.savefig(FIG_DIR / f"velocity_map_{plateifu}.png", dpi=200)
+    fig.savefig(figure_path("velocity_map", plateifu), dpi=200)
     plt.close(fig)
 
 
@@ -407,7 +427,7 @@ def plot_reconstructed_image(flux, plateifu):
 
     #save the figure.
     fig.tight_layout()
-    fig.savefig(FIG_DIR / f"reconstructed_image_{plateifu}.png", dpi=200)
+    fig.savefig(figure_path("reconstructed_image", plateifu), dpi=200)
     plt.close(fig)
 
 
@@ -515,5 +535,5 @@ def plot_halpha_spectrum(flux, wave, z, v, plateifu):
 
     #save the figure.
     fig.tight_layout()
-    fig.savefig(FIG_DIR / f"halpha_spectrum_{plateifu}.png", dpi=200)
+    fig.savefig(figure_path("halpha_spectrum", plateifu), dpi=200)
     plt.close(fig)

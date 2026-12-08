@@ -194,12 +194,16 @@ def save_result(row):
         new = pd.concat([pd.read_csv(RESULTS_FILE), new], ignore_index=True)
     RESULTS_FILE.parent.mkdir(exist_ok=True)
     new.to_csv(RESULTS_FILE, index=False)
-    print(f"Saved to {RESULTS_FILE}")
+    #CHANGE: also save this galaxy's row in its own folder, next to its figures.
+    galaxy_file = velocity_map.galaxy_dir(row["plateifu"]) / "result.csv"
+    pd.DataFrame([row]).to_csv(galaxy_file, index=False)
+    print(f"Saved to {RESULTS_FILE.relative_to(HERE)} and {galaxy_file.relative_to(HERE)}")
 
 
 '''
 Ask whether to keep or discard this galaxy's results.
-Keep: append the row to RESULTS_FILE. Discard: save nothing.
+Keep: append the row to RESULTS_FILE (and the galaxy's folder).
+Discard: save nothing and delete this run's figures (the cube is kept).
 Returns True if the results were kept.
 '''
 def ask_keep_or_discard(row):
@@ -214,9 +218,9 @@ def ask_keep_or_discard(row):
             save_result(row)
             return True
         if answer in ("d", "discard"):
-            print("Discarded: nothing saved.")
-            # TODO: the figures for this galaxy are still in figures/; decide
-            #   whether discarding should delete them too.
+            #CHANGE: discarding also deletes the figures from this run.
+            delete_figures(row["plateifu"])
+            print("Discarded: nothing saved, figures deleted.")
             return False
         print("Please type k or d.")
 
@@ -450,10 +454,31 @@ def other_galaxy_files():
     for path in sorted(velocity_map.CUBE_DIR.glob("manga-*-LOGCUBE.fits*")):
         if not path.name.startswith(f"manga-{FIRST_GALAXY}-"):
             files.append(path)
-    for path in sorted(velocity_map.FIG_DIR.glob("*.png")):
-        if not path.stem.endswith(f"_{FIRST_GALAXY}"):
+    #CHANGE: figures are in each galaxy's folder. kept result.csv files are
+    #not deleted (they are the saved results).
+    for path in sorted(velocity_map.GALAXY_DIR.glob("*/*.png")):
+        if path.parent.name != FIRST_GALAXY:
             files.append(path)
     return files
+
+
+'''
+Remove galaxy folders that are empty (e.g. after their figures were deleted).
+'''
+def remove_empty_galaxy_folders():
+    for folder in velocity_map.GALAXY_DIR.glob("*"):
+        if folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
+
+
+'''
+Delete one galaxy's figures (the .png files in galaxies/<plateifu>/), and its
+folder if nothing else is left in it. A kept result.csv is not deleted.
+'''
+def delete_figures(plateifu):
+    for path in (velocity_map.GALAXY_DIR / plateifu).glob("*.png"):
+        path.unlink()
+    remove_empty_galaxy_folders()
 
 
 '''
@@ -483,6 +508,7 @@ def delete_other_galaxies():
 
     for path in files:
         path.unlink()
+    remove_empty_galaxy_folders()
     print(f"Deleted {len(files)} files. {FIRST_GALAXY} was kept.")
 
 
@@ -570,7 +596,7 @@ looks correct. Returns a flag string if the answer is no, otherwise None.
 name is the figure's file name without the galaxy ID (e.g. "velocity_map").
 '''
 def review_figure(name, plateifu, look_for):
-    path = velocity_map.FIG_DIR / f"{name}_{plateifu}.png"
+    path = velocity_map.figure_path(name, plateifu)
 
     #open the figure without stopping the program, so it stays visible
     #while the question is answered.

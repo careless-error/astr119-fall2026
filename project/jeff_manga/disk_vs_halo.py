@@ -19,7 +19,8 @@ from scipy.optimize import curve_fit
 from scipy.special import ive, kve
 
 HERE = Path(__file__).resolve().parent
-FIG_DIR = HERE / "figures"
+#CHANGE: figures are saved in each galaxy's folder (velocity_map.figure_path).
+from velocity_map import figure_path
 
 #gravitational constant in kpc (km/s)^2 per solar mass.
 G = 4.30091e-6
@@ -328,7 +329,6 @@ def plot_models(r_kpc, v_rot, v_rot_err, fit, plateifu):
     ax.set_title(f"Disk vs. disk + halo: {plateifu}")
     ax.legend()
 
-    FIG_DIR.mkdir(exist_ok=True)
     fig.tight_layout()
-    fig.savefig(FIG_DIR / f"disk_vs_halo_{plateifu}.png", dpi=200)
+    fig.savefig(figure_path("disk_vs_halo", plateifu), dpi=200)
     plt.close(fig)
