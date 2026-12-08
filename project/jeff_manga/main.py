@@ -260,13 +260,18 @@ def pick_galaxy():
 
     #rank the blue, tilted disks with good data, best first.
     #CHANGE: read the FITS catalog instead of the CSV.
+    print(f"Reading the catalog {CATALOG_FILE.name} ...")
     drpall = load_catalog()
     candidates = rotation_candidates(drpall)
+    print(f"  {len(drpall)} galaxies in the catalog; {len(candidates)} are blue, "
+          "tilted disks with good data (ranked by IFU size, then b/a near 0.5).")
 
     #skip galaxies that are already in the results file.
     #CHANGE: also skip galaxies already downloaded, so the pick is a new galaxy.
     done = load_done() | set(velocity_map.downloaded_galaxies())
-    return next_galaxy(candidates, done)
+    plateifu = next_galaxy(candidates, done)
+    print(f"  skipping {len(done)} already downloaded; best new candidate: {plateifu}")
+    return plateifu
 
 
 #the reference galaxy from notebooks 1-3, always listed first in the menu.
@@ -280,25 +285,67 @@ Returns the plateifu, or None if no new galaxy is left.
 '''
 def choose_galaxy():
 
-    #list the downloaded galaxies with the reference galaxy first.
-    downloaded = velocity_map.downloaded_galaxies()
-    if FIRST_GALAXY in downloaded:
-        downloaded.remove(FIRST_GALAXY)
-        downloaded.insert(0, FIRST_GALAXY)
-
-    print("Downloaded galaxies:")
-    for number, plateifu in enumerate(downloaded, start=1):
-        print(f"  {number}. {plateifu}")
-    print("  n. find a new galaxy from the catalog (downloads its cube)")
-
-    #ask until the answer is a listed number or n.
+    #show the menu again after a deletion, so the list is up to date.
     while True:
-        answer = input("Choose: ").strip().lower()
-        if answer == "n":
-            return pick_galaxy()
-        if answer.isdigit() and 1 <= int(answer) <= len(downloaded):
-            return downloaded[int(answer) - 1]
-        print(f"Please type a number from 1 to {len(downloaded)}, or n.")
+
+        #list the downloaded galaxies with the reference galaxy first.
+        downloaded = velocity_map.downloaded_galaxies()
+        if FIRST_GALAXY in downloaded:
+            downloaded.remove(FIRST_GALAXY)
+            downloaded.insert(0, FIRST_GALAXY)
+
+        print("\nDownloaded galaxies:")
+        for number, plateifu in enumerate(downloaded, start=1):
+            print(f"  {number}. {plateifu}")
+        print("  n. find a new galaxy from the catalog (downloads its cube)")
+        print(f"  d. delete all downloaded galaxies except {FIRST_GALAXY}")
+
+        #ask until the answer is a listed number, n, or d.
+        while True:
+            answer = input("Choose: ").strip().lower()
+            if answer == "n":
+                return pick_galaxy()
+            if answer == "d":
+                delete_other_galaxies()
+                break   #back to the top: show the updated menu
+            if answer.isdigit() and 1 <= int(answer) <= len(downloaded):
+                return downloaded[int(answer) - 1]
+            print(f"Please type a number from 1 to {len(downloaded)}, n, or d.")
+
+
+'''
+Delete every downloaded galaxy except FIRST_GALAXY: its cube in cubes/
+(including unfinished .part downloads) and its figures in figures/.
+Lists the files and asks for confirmation first. The results file is not changed.
+'''
+def delete_other_galaxies():
+
+    #collect the files that belong to other galaxies.
+    files = []
+    for path in sorted(velocity_map.CUBE_DIR.glob("manga-*-LOGCUBE.fits*")):
+        if not path.name.startswith(f"manga-{FIRST_GALAXY}-"):
+            files.append(path)
+    for path in sorted(velocity_map.FIG_DIR.glob("*.png")):
+        if not path.stem.endswith(f"_{FIRST_GALAXY}"):
+            files.append(path)
+
+    if not files:
+        print(f"Nothing to delete: only {FIRST_GALAXY} is on disk.")
+        return
+
+    #show what will be deleted, then ask.
+    total_mb = sum(path.stat().st_size for path in files) / 1e6
+    print(f"\nThese {len(files)} files ({total_mb:.0f} MB) will be deleted:")
+    for path in files:
+        print(f"  {path.relative_to(HERE)}")
+    answer = input("Delete them? [y/n]: ").strip().lower()
+    if answer not in ("y", "yes"):
+        print("Nothing deleted.")
+        return
+
+    for path in files:
+        path.unlink()
+    print(f"Deleted {len(files)} files. {FIRST_GALAXY} was kept.")
 
 
 '''
@@ -310,28 +357,45 @@ def run(plateifu):
     row = {"plateifu": plateifu, "date": date.today().isoformat(),
            "status": "", "flags": "", "notes": ""}
 
+    #CHANGE: each step prints what it is doing and what it found.
+    print(f"\n=== Analyzing {plateifu} ===")
+
     #read the redshift, stellar mass, and axis ratio from the catalog.
+    print("\n1. Reading catalog values ...")
     z, mass_catalog, ba = velocity_map.catalog_values(plateifu)
+    print(f"   redshift z = {z:.4f}, catalog mass = {mass_catalog:.3g} (solar masses / h^2), b/a = {ba:.2f}")
 
     #CHANGE: download the data cube if it is not already on disk.
+    print("\n2. Getting the data cube ...")
+    if velocity_map.cube_file(plateifu).exists():
+        print(f"   already downloaded: {velocity_map.cube_file(plateifu).relative_to(HERE)}")
     velocity_map.download_cube(plateifu)
 
     # ---------- velocity map ----------
 
     #load the cube and save an image of the galaxy as a check.
+    print("\n3. Loading the cube ...")
     flux, ivar, wave = velocity_map.load_cube(plateifu)
+    print(f"   {flux.shape[1]} x {flux.shape[2]} spaxels, {flux.shape[0]} wavelengths "
+          f"({wave[0]:.0f}-{wave[-1]:.0f} Å)")
     velocity_map.plot_reconstructed_image(flux, plateifu)
+    print(f"   saved figures/reconstructed_image_{plateifu}.png")
 
     #measure the H-alpha velocity in each spaxel, as 2-D maps (NaN where rejected).
+    print("\n4. Measuring the H-alpha velocity in each spaxel ...")
     x_map, y_map, v_map, ve_map = velocity_map.measure_velocities(flux, ivar, wave, z)
 
     #keep only spaxels with valid velocities, as 1-D arrays.
     x, y, v, ve = velocity_map.valid_spaxels(x_map, y_map, v_map, ve_map)
+    if len(v) > 0:
+        print(f"   kept {len(v)} of {v_map.size} spaxels (H-alpha S/N >= 5); "
+              f"velocities {np.min(v):.0f} to {np.max(v):.0f} km/s, typical error {np.median(ve):.1f} km/s")
 
     #stop if no spaxel has a strong enough H-alpha line to measure,
     #for example a galaxy with little gas or star formation.
     #CHANGE: recorded as "skipped" instead of failing in the plots below.
     if len(v) == 0:
+        print("   no spaxel has a strong enough H-alpha line: galaxy skipped")
         row.update(status="skipped", flags="no usable H-alpha spaxels")
         return row
 
@@ -346,13 +410,21 @@ def run(plateifu):
     #CHANGE: plotted after the checks, so there is always a spaxel to plot.
     velocity_map.plot_velocity_map(v_map, ve_map, plateifu)
     velocity_map.plot_halpha_spectrum(flux, wave, z, v_map, plateifu)
+    print(f"   saved figures/velocity_map_{plateifu}.png and figures/halpha_spectrum_{plateifu}.png")
 
     # ---------- velocity-field fit ----------
 
     #fit the disk geometry and extract speeds near the major axis.
+    print("\n5. Fitting a rotating-disk model to the velocity map ...")
     vf, best_par = base_curve.fit_velocity_field(x, y, v, ve, ba)
+    for name, value in zip(vf.par_name, best_par):
+        print(f"   {name}: {value:.2f}")
+
+    print("\n6. Extracting the rotation curve (spaxels within 30 deg of the major axis) ...")
     r, v_rot, v_rot_err = base_curve.extract_rotation_curve(vf, best_par)
+    print(f"   {len(r)} points, radius {r.min():.1f} to {r.max():.1f} pixels")
     base_curve.plot_rotation_curve(vf, best_par, r, v_rot, v_rot_err, plateifu)
+    print(f"   saved figures/rotation_curve_{plateifu}.png")
 
     #save the geometry so it can be compared with the catalog later.
     row.update(dict(zip(vf.par_name, best_par)))
@@ -369,8 +441,15 @@ def run(plateifu):
     r_kpc, stellar_mass = disk_vs_halo.to_physical_units(r, z, mass_catalog)
 
     #fit both models and plot them.
+    print("\n7. Fitting stellar disk vs. disk + dark-matter halo ...")
+    print(f"   radius {r_kpc.min():.1f} to {r_kpc.max():.1f} kpc; stellar mass {stellar_mass:.3g} solar masses")
     fit = disk_vs_halo.fit_models(r_kpc, v_rot, v_rot_err, stellar_mass)
+    print(f"   disk only:   reduced chi-squared {fit['disk_chi2_red']:.1f}")
+    print(f"   disk + halo: reduced chi-squared {fit['halo_chi2_red']:.1f}")
+    print(f"   BIC difference {fit['delta_bic']:.0f} (above 10 strongly prefers disk + halo)")
+    print(f"   halo speed at {fit['r_outer_kpc']:.1f} kpc: {fit['v_halo_outer']:.0f} +/- {fit['v_halo_outer_err']:.0f} km/s")
     disk_vs_halo.plot_models(r_kpc, v_rot, v_rot_err, fit, plateifu)
+    print(f"   saved figures/disk_vs_halo_{plateifu}.png")
 
     # ---------- check the fit ----------
 
