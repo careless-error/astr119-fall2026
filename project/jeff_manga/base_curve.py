@@ -17,6 +17,14 @@ import mangaRotCurves
 
 FIG_DIR = HERE / "figures"
 
+#extra velocity error (km/s) added in quadrature to every spaxel for the fit.
+#the measured errors include only the noise in the spectrum, but the gas also
+#has random and non-circular motions of roughly 10 km/s that a pure rotating
+#disk cannot describe. without this floor, the few spaxels with very small
+#errors (about 2 km/s) control the fit; in 8079-12704 they pulled the centre
+#to the edge of its allowed range. 10 and 15 km/s give nearly the same fit.
+ERROR_FLOOR_KMS = 10.0
+
 
 '''
 Return the 7 starting parameters, in the order of velocity_field.par_name:
@@ -66,7 +74,10 @@ Return the velocity_field object and the best-fit parameters.
 def fit_velocity_field(x, y, v, ve, ba):
 
     #create the velocity field object for fitting.
-    vf = mangaRotCurves.velocity_field(x, y, v, ve)
+    #CHANGE: the errors include ERROR_FLOOR_KMS added in quadrature:
+    #sqrt(ve^2 + floor^2). vf.ve (used for the rotation-curve errors) includes it too.
+    ve_fit = np.sqrt(ve**2 + ERROR_FLOOR_KMS**2)
+    vf = mangaRotCurves.velocity_field(x, y, v, ve_fit)
 
     #set starting guesses for the seven model parameters.
     #CHANGE: guesses come from initial_guesses(), which uses the data and b/a.
