@@ -524,6 +524,22 @@ def run(plateifu):
           f"({wave[0]:.0f}-{wave[-1]:.0f} Å)")
     velocity_map.plot_reconstructed_image(flux, plateifu)
     print(f"   saved figures/reconstructed_image_{plateifu}.png")
+
+    #CHANGE: also show the SDSS colour photo, to compare with the reconstructed image.
+    #a failed download (e.g. no internet) does not stop the run.
+    try:
+        velocity_map.download_image(plateifu)
+        print(f"   saved figures/sdss_image_{plateifu}.png (SDSS colour photo)")
+        flag = review_figure("sdss_image", plateifu,
+            """the galaxy in colour, with the pink hexagon showing where the fibre
+            bundle was placed. The hexagon should be centred on the galaxy and
+            cover most of it. Blue regions have young stars (and H-alpha gas);
+            the redder centre is mostly old stars.""")
+        if flag:
+            review_flags.append(flag)
+    except Exception as err:
+        print(f"   could not download the SDSS photo ({err}); continuing without it")
+
     flag = review_figure("reconstructed_image", plateifu,
         """a galaxy near the middle of a hexagon (the fibre bundle's shape),
         brightest at its centre and fading outward, and roughly as squashed as
@@ -548,6 +564,19 @@ def run(plateifu):
         print(f"   kept {len(v)} of {v_map.size} spaxels (H-alpha S/N >= 5); "
               f"velocities {np.min(v):.0f} to {np.max(v):.0f} km/s, typical error {np.median(ve):.1f} km/s")
 
+    #CHANGE: plot and review the H-alpha spectrum before the skip checks,
+    #so it is shown for every galaxy, including ones that are skipped.
+    velocity_map.plot_halpha_spectrum(flux, wave, z, v_map, plateifu)
+    print(f"   saved figures/halpha_spectrum_{plateifu}.png")
+    flag = review_figure("halpha_spectrum", plateifu,
+        """in the zoomed panel, three emission spikes: H-alpha in the middle and
+        the two weaker [N II] lines on either side (the right one about 3 times
+        stronger than the left). Each spike should sit on its dashed line,
+        which shows that the measured velocity is right. A galaxy with no
+        spikes has too little star-forming gas to measure.""")
+    if flag:
+        review_flags.append(flag)
+
     #stop if no spaxel has a strong enough H-alpha line to measure,
     #for example a galaxy with little gas or star formation.
     #CHANGE: recorded as "skipped" instead of failing in the plots below.
@@ -567,15 +596,7 @@ def run(plateifu):
     #H-alpha spaxel sit where its measured velocity predicts.
     #CHANGE: plotted after the checks, so there is always a spaxel to plot.
     velocity_map.plot_velocity_map(v_map, ve_map, plateifu)
-    velocity_map.plot_halpha_spectrum(flux, wave, z, v_map, plateifu)
-    print(f"   saved figures/velocity_map_{plateifu}.png and figures/halpha_spectrum_{plateifu}.png")
-    flag = review_figure("halpha_spectrum", plateifu,
-        """in the zoomed panel, three emission spikes: H-alpha in the middle and
-        the two weaker [N II] lines on either side (the right one about 3 times
-        stronger than the left). Each spike should sit on its dashed line,
-        which shows that the measured velocity is right.""")
-    if flag:
-        review_flags.append(flag)
+    print(f"   saved figures/velocity_map_{plateifu}.png")
     flag = review_figure("velocity_map", plateifu,
         """one side of the galaxy red (moving away) and the opposite side blue
         (moving toward us), with a smooth white band through the centre: the

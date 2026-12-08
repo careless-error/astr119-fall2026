@@ -57,6 +57,11 @@ C_KMS = c.to("km/s").value
 SAS_CUBE_URL = ("https://data.sdss.org/sas/dr17/manga/spectro/redux/v3_1_1/"
                 "{plate}/stack/manga-{plateifu}-LOGCUBE.fits.gz")
 
+#address of the SDSS colour (g, r, i) photo of the galaxy, with the MaNGA fibre
+#bundle's hexagon drawn on it; Marvin shows the same image.
+SAS_IMAGE_URL = ("https://data.sdss.org/sas/dr17/manga/spectro/redux/v3_1_1/"
+                 "{plate}/images/{ifu}.png")
+
 
 '''
 Return the path to the galaxy's LOGCUBE file in CUBE_DIR (jeff_manga/cubes).
@@ -71,6 +76,26 @@ def cube_file(plateifu):
     if plain.exists():
         return plain
     return CUBE_DIR / f"manga-{plateifu}-LOGCUBE.fits.gz"
+
+
+'''
+Download the galaxy's SDSS colour photo to figures/sdss_image_<plateifu>.png,
+unless it is already there. Returns the path to the image.
+'''
+def download_image(plateifu):
+    import requests
+
+    path = FIG_DIR / f"sdss_image_{plateifu}.png"
+    if path.exists():
+        return path
+
+    #plateifu is "plate-ifu", e.g. 8138-9101.
+    plate, ifu = plateifu.split("-")
+    response = requests.get(SAS_IMAGE_URL.format(plate=plate, ifu=ifu), timeout=60)
+    response.raise_for_status()
+    FIG_DIR.mkdir(exist_ok=True)
+    path.write_bytes(response.content)
+    return path
 
 
 '''
@@ -445,18 +470,29 @@ def plot_halpha_spectrum(flux, wave, z, v, plateifu):
     line_height = (np.ma.max(flux[line_region], axis=0) - continuum).filled(np.nan)
 
     #only consider spaxels that passed the velocity measurement.
-    line_height[~np.isfinite(v)] = np.nan
+    passed = line_height.copy()
+    passed[~np.isfinite(v)] = np.nan
 
-    #stop with a clear message if no spaxel passed, instead of failing in nanargmax.
-    if not np.any(np.isfinite(line_height)):
-        raise ValueError(f"No usable H-alpha spaxels to plot for {plateifu}.")
-
-    row, col = np.unravel_index(np.nanargmax(line_height), line_height.shape)
+    #CHANGE: if no spaxel passed, still plot the spaxel with the highest
+    #H-alpha peak (or the centre if there is none), with the expected line
+    #at the galaxy's redshift only, so the spectrum can always be checked.
+    if np.any(np.isfinite(passed)):
+        row, col = np.unravel_index(np.nanargmax(passed), passed.shape)
+        v_spaxel = v[row, col]
+        title = f"Strongest H-alpha spaxel: {plateifu}, v = {v_spaxel:.0f} km/s"
+    else:
+        if np.any(np.isfinite(line_height)):
+            row, col = np.unravel_index(np.nanargmax(line_height), line_height.shape)
+        else:
+            row, col = line_height.shape[0] // 2, line_height.shape[1] // 2
+        v_spaxel = 0.0
+        title = (f"{plateifu}: no spaxel passed the H-alpha cut; "
+                 "line expected at the galaxy's redshift")
     spectrum = flux[:, row, col]
 
     #CHANGE: shift the expected lines by this spaxel's velocity,
     #since rotation moves the lines away from the galaxy's redshift.
-    shift = (1 + z) * (1 + v[row, col] / C_KMS)
+    shift = (1 + z) * (1 + v_spaxel / C_KMS)
 
     #predict where H-alpha appears in this spaxel's observed spectrum.
     halpha_observed = HALPHA * shift
@@ -477,7 +513,7 @@ def plot_halpha_spectrum(flux, wave, z, v, plateifu):
         ax.legend()
 
     #label the full spectrum.
-    axes[0].set_title(f"Strongest H-alpha spaxel: {plateifu}, v = {v[row, col]:.0f} km/s")
+    axes[0].set_title(title)
 
     #zoom the second plot to the region around H-alpha.
     axes[1].set_xlim(halpha_observed - 50, halpha_observed + 50)
