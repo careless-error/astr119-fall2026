@@ -298,6 +298,33 @@ def screen_rotation_curve(r, v_rot, v_rot_err):
 
 
 '''
+One-sentence conclusion from the data: does the disk + dark-matter halo fit
+the rotation curve better than the stars alone?
+Uses the BIC difference (BIC of disk only minus BIC of disk + halo; positive
+favours the halo). BIC is chi-squared plus a penalty for each extra parameter,
+so the halo only wins if it improves the fit by more than its two extra
+parameters (rho0, r_c) would by chance. Strength levels are the standard ones:
+above 10 very strong, 6-10 strong, 2-6 positive, -2 to 2 no preference.
+fit is the dict from disk_vs_halo.fit_models. Returns a string.
+'''
+def conclusion(fit):
+    dbic = fit["delta_bic"]
+    numbers = (f"(BIC difference {dbic:.0f}; reduced chi-squared "
+               f"{fit['halo_chi2_red']:.1f} with halo vs {fit['disk_chi2_red']:.1f} stars only)")
+    if dbic > 10:
+        verdict = "The dark-matter halo fit is much better than the stars alone"
+    elif dbic > 6:
+        verdict = "The dark-matter halo fit is better than the stars alone"
+    elif dbic > 2:
+        verdict = "The dark-matter halo fit is slightly better than the stars alone"
+    elif dbic >= -2:
+        verdict = "The data cannot tell the halo fit and the stars alone apart"
+    else:
+        verdict = "The stars alone fit better; the halo is not needed"
+    return f"{verdict} {numbers}."
+
+
+'''
 Checks after the disk/halo fit. fit is the dict from disk_vs_halo.fit_models.
 Returns a list of flags (empty means "ok"); flags mark the galaxy for review.
 '''
@@ -362,17 +389,16 @@ def pick_galaxy():
 
     #rank the blue, tilted disks with good data, best first.
     #CHANGE: read the FITS catalog instead of the CSV.
-    print(f"Reading the catalog {CATALOG_FILE.name} ...")
     drpall = load_catalog()
     candidates = rotation_candidates(drpall)
-    print(f"  {len(drpall)} galaxies in the catalog; {len(candidates)} are blue, "
+    print(f"{len(drpall)} galaxies in the catalog; {len(candidates)} are blue, "
           "tilted disks with good data (ranked by IFU size, then b/a near 0.5).")
 
     #skip galaxies that are already in the results file.
     #CHANGE: also skip galaxies already downloaded, so the pick is a new galaxy.
     done = load_done() | set(velocity_map.downloaded_galaxies())
     plateifu = next_galaxy(candidates, done)
-    print(f"  skipping {len(done)} already downloaded; best new candidate: {plateifu}")
+    print(f"Best new candidate: {plateifu}")
     return plateifu
 
 
@@ -608,8 +634,6 @@ def run(plateifu, say=print, review=None):
 
     #CHANGE: download the data cube if it is not already on disk.
     say("\n2. Getting the data cube ...")
-    if velocity_map.cube_file(plateifu).exists():
-        say(f"   already downloaded: {velocity_map.cube_file(plateifu).relative_to(HERE)}")
     velocity_map.download_cube(plateifu)
 
     # ---------- velocity map ----------
@@ -621,7 +645,6 @@ def run(plateifu, say=print, review=None):
     say(f"   {flux.shape[1]} x {flux.shape[2]} spaxels, {flux.shape[0]} wavelengths "
           f"({wave[0]:.0f}-{wave[-1]:.0f} Å)")
     velocity_map.plot_reconstructed_image(flux, plateifu)
-    say(f"   saved figures/reconstructed_image_{plateifu}.png")
 
     flag = review("reconstructed_image", plateifu, LOOK_FOR["reconstructed_image"])
     if flag:
@@ -644,7 +667,6 @@ def run(plateifu, say=print, review=None):
     #CHANGE: plot and review the H-alpha spectrum before the skip checks,
     #so it is shown for every galaxy, including ones that are skipped.
     velocity_map.plot_halpha_spectrum(flux, wave, z, v_map, plateifu)
-    say(f"   saved figures/halpha_spectrum_{plateifu}.png")
     flag = review("halpha_spectrum", plateifu, LOOK_FOR["halpha_spectrum"])
     if flag:
         review_flags.append(flag)
@@ -668,7 +690,6 @@ def run(plateifu, say=print, review=None):
     #H-alpha spaxel sit where its measured velocity predicts.
     #CHANGE: plotted after the checks, so there is always a spaxel to plot.
     velocity_map.plot_velocity_map(v_map, ve_map, plateifu)
-    say(f"   saved figures/velocity_map_{plateifu}.png")
     flag = review("velocity_map", plateifu, LOOK_FOR["velocity_map"])
     if flag:
         review_flags.append(flag)
@@ -688,7 +709,6 @@ def run(plateifu, say=print, review=None):
     row.update(r_min_pix=float(r.min()), r_max_pix=float(r.max()))
     say(f"   {len(r)} points, radius {r.min():.1f} to {r.max():.1f} pixels")
     base_curve.plot_rotation_curve(vf, best_par, r, v_rot, v_rot_err, plateifu)
-    say(f"   saved figures/rotation_curve_{plateifu}.png")
     flag = review("rotation_curve", plateifu, LOOK_FOR["rotation_curve"])
     if flag:
         review_flags.append(flag)
@@ -731,7 +751,6 @@ def run(plateifu, say=print, review=None):
     else:
         say(f"   halo core radius: {fit['halo_r_c']:.2f} +/- {fit['halo_r_c_err']:.2f} kpc")
     disk_vs_halo.plot_models(r_kpc, v_rot, v_rot_err, fit, plateifu)
-    say(f"   saved figures/disk_vs_halo_{plateifu}.png")
     flag = review("disk_vs_halo", plateifu, LOOK_FOR["disk_vs_halo"])
     if flag:
         review_flags.append(flag)
@@ -740,8 +759,6 @@ def run(plateifu, say=print, review=None):
 
     #flag fits that need review by hand.
     #fit_models returns a dict of numbers for the results row.
-    # TODO (conclusion stage): decide "needs a halo" or not from delta_bic and
-    #   the halo speed, and add that conclusion to the row.
     say("\n8. Checking the fits ...")
     explain(EXPLAIN["checks"], say)
     flags = review_flags + check_fit(fit)
@@ -755,6 +772,10 @@ def run(plateifu, say=print, review=None):
     row.update(fit)
     row.update(status="needs review" if flags else "ok", flags=";".join(flags))
     say(f"   status: {row['status']}")
+
+    #CHANGE: brief conclusion from the BIC difference, also saved in the row.
+    row["conclusion"] = conclusion(fit)
+    say(f"\nConclusion: {row['conclusion']}")
     return row
 
 
@@ -771,8 +792,6 @@ if __name__ == "__main__":
     if plateifu is None:
         print("No galaxies left to analyze.")
         sys.exit()
-
-    print(f"Analyzing {plateifu}")
 
     #run the pipeline; record failures instead of crashing silently.
     #save errors with status "error" so the galaxy is not picked again.
