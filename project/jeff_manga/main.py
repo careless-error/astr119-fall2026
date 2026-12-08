@@ -11,6 +11,19 @@ Steps:
     3. velocity-field fit   (base_curve.py)
     4. disk vs disk + halo  (disk_vs_halo.py)
     5. check, then save     (checks + results file, below)
+
+Status (what works now, and what still needs to be fixed):
+    working:  galaxy selection from the catalog, velocity map, velocity-field
+              fit, disk vs disk + halo fit, and all figures.
+    TODO (download stage): the cube must already be in ../manga. next_galaxy
+              skips candidates without a cube on disk.
+    TODO (conclusion/storage stage):
+              - the checks are placeholders that pass every galaxy.
+              - no conclusion is drawn yet ("needs a halo" or not).
+              - results are only printed; save_result does not write a file,
+                so finished galaxies are not skipped next time.
+              - figures all go into one figures/ folder, not one per galaxy.
+    TODO (interface stage): command line only.
 """
 
 import sys
@@ -109,10 +122,10 @@ def rotation_candidates(df, color_min=2, color_max=3.5, mass_min=9.5, mass_max=1
 Return the set of plateifu values already in RESULTS_FILE.
 '''
 def load_done():
-    # TODO:
+    # TODO (storage stage): placeholder, nothing is skipped yet.
     #   1. if RESULTS_FILE does not exist, return an empty set
     #   2. otherwise read it and return the plateifu column as a set
-    raise NotImplementedError
+    return set()
 
 
 '''
@@ -120,22 +133,28 @@ Return the first plateifu in candidates (already ranked by
 rotation_candidates) that is not in done and has a cube on disk.
 '''
 def next_galaxy(candidates, done):
-    # TODO:
-    #   1. loop over candidates['plateifu'] in order
-    #   2. skip IDs in done, and IDs whose cube file is missing
-    #      (velocity_map.cube_file(plateifu).exists())
-    #   3. return the first one left, or None if none are left
-    raise NotImplementedError
+
+    #go through the candidates in ranked order and return the first usable one.
+    for plateifu in candidates['plateifu']:
+        if plateifu in done:
+            continue
+        # TODO (download stage): download the cube here instead of skipping it.
+        if not velocity_map.cube_file(plateifu).exists():
+            continue
+        return plateifu
+
+    #no candidate is left.
+    return None
 
 
 '''
 Append one dict (plateifu, status, parameters, chi2, flags, notes) to RESULTS_FILE.
 '''
 def save_result(row):
-    # TODO:
+    # TODO (storage stage): placeholder, the row is only printed in __main__.
     #   1. append, don't overwrite: write the header only if the file is new
     #   2. save skipped galaxies too, with the reason in 'notes'
-    raise NotImplementedError
+    print(f"(not saved yet: results file still to be written) {RESULTS_FILE}")
 
 
 # ========== checks (each returns a list of flags; empty means "ok") ==========
@@ -144,31 +163,32 @@ def save_result(row):
 Checks before fitting: is there enough data and a clear rotation gradient?
 '''
 def screen_velocity_map(x, y, v, ve):
-    # TODO:
+    # TODO (conclusion stage): placeholder, passes every galaxy.
     #   1. flag if too few valid spaxels
     #   2. flag if the velocity range is small compared with typical ve
-    raise NotImplementedError
+    return []
 
 
 '''
 Checks before the disk/halo fit: enough points, enough radial range?
 '''
 def screen_rotation_curve(r, v_rot, v_rot_err):
-    # TODO:
+    # TODO (conclusion stage): placeholder, passes every galaxy.
     #   1. flag if too few points or the curve never turns over
-    raise NotImplementedError
+    return []
 
 
 '''
 Checks after the disk/halo fit.
 '''
 def check_fit(fit):
-    # TODO:
-    #   1. parameter stuck at a bound
-    #   2. relative error > 100% (from the covariance diagonal)
-    #   3. reduced chi-squared far from 1
-    #   4. different starting guesses disagree
-    raise NotImplementedError
+    # TODO (conclusion stage): placeholder, passes every fit.
+    #   fit is the dict from disk_vs_halo.fit_models; the keys to use are noted.
+    #   1. parameter stuck at a bound (halo_R_d, halo_rho0, halo_r_c vs the bounds in fit_models)
+    #   2. relative error > 100% (e.g. halo_rho0_err / halo_rho0)
+    #   3. reduced chi-squared far from 1 (halo_chi2_red)
+    #   4. different starting guesses disagree (halo_chi2_alt close to halo_chi2)
+    return []
 
 
 # ========== pipeline ==========
@@ -258,7 +278,9 @@ def run(plateifu):
     # ---------- check the fit ----------
 
     #flag fits that need review by hand.
-    #CHANGE: fit_models is expected to return a dict of numbers for the results row.
+    #fit_models returns a dict of numbers for the results row.
+    # TODO (conclusion stage): decide "needs a halo" or not from delta_bic and
+    #   the halo speed, and add that conclusion to the row.
     flags = check_fit(fit)
     row.update(fit)
     row.update(status="needs review" if flags else "ok", flags=";".join(flags))
@@ -291,4 +313,5 @@ if __name__ == "__main__":
 
     #save the row and mark the galaxy as done.
     save_result(row)
-    print(row)
+    for key, value in row.items():
+        print(f"  {key}: {value}")
