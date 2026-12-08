@@ -24,6 +24,12 @@ FIG_DIR = HERE / "figures"
 #gravitational constant in kpc (km/s)^2 per solar mass.
 G = 4.30091e-6
 
+#fit limits: (lower, upper) for [R_d] in the disk-only fit and for
+#[R_d (kpc), rho0 (solar masses/pc^3), r_c (kpc)] in the disk + halo fit.
+#main.check_fit flags a fit that ends on one of these limits.
+DISK_BOUNDS = ([0.05], [100])
+HALO_BOUNDS = ([0.05, 1e-10, 0.05], [100, 100, 100])
+
 
 '''
 Return radii in kpc and the stellar mass in solar masses.
@@ -144,7 +150,7 @@ def fit_models(r_kpc, v_rot, v_rot_err, stellar_mass):
     for guess in disk_guesses():
         par, cov = curve_fit(disk_model, r_kpc, v_rot, p0=[guess],
                              sigma=v_rot_err, absolute_sigma=True,
-                             bounds=([0.05], [100]))
+                             bounds=DISK_BOUNDS)
         chi = chi_squared(disk_model(r_kpc, *par))
         if best_disk is None or chi < best_disk[0]:
             best_disk = (chi, par, cov)
@@ -154,7 +160,7 @@ def fit_models(r_kpc, v_rot, v_rot_err, stellar_mass):
     for guess in halo_guesses(r_kpc, v_rot, stellar_mass):
         par, cov = curve_fit(halo_model, r_kpc, v_rot, p0=guess,
                              sigma=v_rot_err, absolute_sigma=True,
-                             bounds=([0.05, 1e-10, 0.05], [100, 100, 100]),
+                             bounds=HALO_BOUNDS,
                              x_scale="jac", max_nfev=10000)
         halo_results.append((chi_squared(halo_model(r_kpc, *par)), par, cov))
     halo_results.sort(key=lambda result: result[0])

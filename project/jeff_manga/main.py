@@ -18,7 +18,8 @@ Status (what works now, and what still needs to be fixed):
     downloads: a missing cube is downloaded from the SDSS archive into
               jeff_manga/cubes (velocity_map.download_cube).
     TODO (conclusion/storage stage):
-              - the checks are placeholders that pass every galaxy.
+              - the checks flag bad fits; their limits are judgment calls
+                (see the constants above screen_velocity_map).
               - no conclusion is drawn yet ("needs a halo" or not).
               - results are saved to data/results.csv only if kept (asked at
                 the end), and load_done does not read that file yet, so
@@ -219,36 +220,120 @@ def ask_keep_or_discard(row):
 
 # ========== checks (each returns a list of flags; empty means "ok") ==========
 
+#limits used by the checks. they are judgment calls; the reason for each is
+#given here and in the check that uses it.
+MIN_SPAXELS = 100          #fewest valid spaxels worth fitting
+MIN_ROTATION_TO_NOISE = 5  #rotation amplitude must be 5x the spaxel noise
+MIN_CURVE_POINTS = 30      #fewest rotation-curve points worth fitting
+MIN_CURVE_RADIUS = 10      #pixels (5 arcsec): the curve must reach at least this far
+MAX_RELATIVE_ERROR = 1.0   #a parameter whose error is larger than its value is undetermined
+CHI2_RED_LOW, CHI2_RED_HIGH = 0.2, 3.0   #acceptable reduced chi-squared range
+SIMILAR_SOLUTIONS = 4      #two solutions closer than this (chi-squared / reduced
+                           #chi-squared, about 2 sigma) fit about equally well
+
+
+'''
+Return True if value sits on (within 0.1% of) the lower or upper limit.
+Infinite limits are ignored.
+'''
+def at_limit(value, low, high):
+    for limit in (low, high):
+        if np.isfinite(limit) and abs(value - limit) <= 1e-3 * max(abs(limit), 1e-12):
+            return True
+    return False
+
+
 '''
 Checks before fitting: is there enough data and a clear rotation gradient?
+Returns a list of flags (empty means "ok"); any flag skips the galaxy.
 '''
 def screen_velocity_map(x, y, v, ve):
-    # TODO (conclusion stage): placeholder, passes every galaxy.
-    #   1. flag if too few valid spaxels
-    #   2. flag if the velocity range is small compared with typical ve
-    return []
+    flags = []
+
+    #1. enough valid spaxels to fit 7 parameters reliably.
+    if len(v) < MIN_SPAXELS:
+        flags.append(f"only {len(v)} valid spaxels (need {MIN_SPAXELS})")
+
+    #2. the rotation must stand out from the noise. the amplitude is half the
+    #spread between the 5th and 95th percentile velocities; the noise is the
+    #typical spaxel error with the fit's error floor added in quadrature.
+    amplitude = (np.percentile(v, 95) - np.percentile(v, 5)) / 2
+    noise = np.sqrt(np.median(ve)**2 + base_curve.ERROR_FLOOR_KMS**2)
+    if amplitude < MIN_ROTATION_TO_NOISE * noise:
+        flags.append(f"rotation too weak: amplitude {amplitude:.0f} km/s is less than "
+                     f"{MIN_ROTATION_TO_NOISE} x noise ({noise:.0f} km/s)")
+    return flags
+
+
+'''
+Checks after the velocity-field fit: did any geometry parameter end on its limit?
+The position angle (wraps around at 0/360) and bulk velocity (no limit) are not checked.
+Returns a list of flags (empty means "ok"); flags mark the galaxy for review.
+'''
+def check_velocity_field(best_par, names):
+    flags = []
+    for i, (name, value) in enumerate(zip(names, best_par)):
+        if name == "PA":
+            continue
+        if at_limit(value, base_curve.LOWER_BOUNDS[i], base_curve.UPPER_BOUNDS[i]):
+            flags.append(f"velocity-field {name} = {value:.2f} is at its fit limit")
+    return flags
 
 
 '''
 Checks before the disk/halo fit: enough points, enough radial range?
+Returns a list of flags (empty means "ok"); any flag skips the galaxy.
+A curve that is still rising at its last point is not skipped: it can
+still be fitted, but the halo core radius is then undetermined, which
+check_fit flags through its large error.
 '''
 def screen_rotation_curve(r, v_rot, v_rot_err):
-    # TODO (conclusion stage): placeholder, passes every galaxy.
-    #   1. flag if too few points or the curve never turns over
-    return []
+    flags = []
+    if len(r) < MIN_CURVE_POINTS:
+        flags.append(f"only {len(r)} rotation-curve points (need {MIN_CURVE_POINTS})")
+    if len(r) > 0 and r.max() < MIN_CURVE_RADIUS:
+        flags.append(f"rotation curve only reaches {r.max():.1f} pixels (need {MIN_CURVE_RADIUS})")
+    return flags
 
 
 '''
-Checks after the disk/halo fit.
+Checks after the disk/halo fit. fit is the dict from disk_vs_halo.fit_models.
+Returns a list of flags (empty means "ok"); flags mark the galaxy for review.
 '''
 def check_fit(fit):
-    # TODO (conclusion stage): placeholder, passes every fit.
-    #   fit is the dict from disk_vs_halo.fit_models; the keys to use are noted.
-    #   1. parameter stuck at a bound (halo_R_d, halo_rho0, halo_r_c vs the bounds in fit_models)
-    #   2. relative error > 100% (e.g. halo_rho0_err / halo_rho0)
-    #   3. reduced chi-squared far from 1 (halo_chi2_red)
-    #   4. different starting guesses disagree (halo_chi2_alt close to halo_chi2)
-    return []
+    flags = []
+
+    #the fitted parameters and their limits from disk_vs_halo.
+    params = [("disk_R_d", disk_vs_halo.DISK_BOUNDS, 0),
+              ("halo_R_d", disk_vs_halo.HALO_BOUNDS, 0),
+              ("halo_rho0", disk_vs_halo.HALO_BOUNDS, 1),
+              ("halo_r_c", disk_vs_halo.HALO_BOUNDS, 2)]
+
+    for key, (low, high), i in params:
+        value, err = fit[key], fit[key + "_err"]
+
+        #1. parameter stuck at a fit limit.
+        if at_limit(value, low[i], high[i]):
+            flags.append(f"{key} = {value:.3g} is at its fit limit")
+
+        #2. error larger than the value: the data do not determine it.
+        if err > MAX_RELATIVE_ERROR * abs(value):
+            flags.append(f"{key} undetermined: {value:.3g} +/- {err:.2g}")
+
+    #3. reduced chi-squared far from 1: the model does not describe the data
+    #(too high), or the errors are much larger than the scatter (too low).
+    chi2_red = fit["halo_chi2_red"]
+    if not CHI2_RED_LOW <= chi2_red <= CHI2_RED_HIGH:
+        flags.append(f"disk + halo reduced chi-squared {chi2_red:.2f} is outside "
+                     f"{CHI2_RED_LOW}-{CHI2_RED_HIGH}")
+
+    #4. a different disk + halo solution fits about as well, so the best-fit
+    #parameters are not unique. the chi-squared difference is divided by the
+    #reduced chi-squared so it is in units of the actual scatter.
+    alt = fit["halo_chi2_alt"]
+    if np.isfinite(alt) and (alt - fit["halo_chi2"]) / chi2_red < SIMILAR_SOLUTIONS:
+        flags.append("another disk + halo solution fits about equally well")
+    return flags
 
 
 # ========== pipeline ==========
@@ -402,6 +487,7 @@ def run(plateifu):
     #stop early if the map is not good enough to fit.
     flags = screen_velocity_map(x, y, v, ve)
     if flags:
+        print("   skipped: " + "; ".join(flags))
         row.update(status="skipped", flags=";".join(flags))
         return row
 
@@ -429,9 +515,13 @@ def run(plateifu):
     #save the geometry so it can be compared with the catalog later.
     row.update(dict(zip(vf.par_name, best_par)))
 
+    #CHANGE: flag a velocity-field fit that ended on one of its limits.
+    review_flags = check_velocity_field(best_par, vf.par_name)
+
     #stop early if the rotation curve is not good enough to fit.
     flags = screen_rotation_curve(r, v_rot, v_rot_err)
     if flags:
+        print("   skipped: " + "; ".join(flags))
         row.update(status="skipped", flags=";".join(flags))
         return row
 
@@ -457,9 +547,15 @@ def run(plateifu):
     #fit_models returns a dict of numbers for the results row.
     # TODO (conclusion stage): decide "needs a halo" or not from delta_bic and
     #   the halo speed, and add that conclusion to the row.
-    flags = check_fit(fit)
+    print("\n8. Checking the fits ...")
+    flags = review_flags + check_fit(fit)
+    for flag in flags:
+        print(f"   FLAG: {flag}")
+    if not flags:
+        print("   no problems found")
     row.update(fit)
     row.update(status="needs review" if flags else "ok", flags=";".join(flags))
+    print(f"   status: {row['status']}")
     return row
 
 

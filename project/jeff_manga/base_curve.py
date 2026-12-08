@@ -25,6 +25,12 @@ FIG_DIR = HERE / "figures"
 #to the edge of its allowed range. 10 and 15 km/s give nearly the same fit.
 ERROR_FLOOR_KMS = 10.0
 
+#limits for the 7 velocity-field parameters, in the order of velocity_field.par_name:
+#x0, y0 (pixels), PA (deg), inclination (deg), Vmax (km/s), h (pixels), bulk velocity (km/s).
+#main.check_velocity_field flags a fit that ends on one of these limits.
+LOWER_BOUNDS = [-10, -10, 0, 5, 1, 0.1, -np.inf]
+UPPER_BOUNDS = [10, 10, 360, 85, 500, 100, np.inf]
+
 
 '''
 Return the 7 starting parameters, in the order of velocity_field.par_name:
@@ -84,8 +90,9 @@ def fit_velocity_field(x, y, v, ve, ba):
     guess_par = initial_guesses(x, y, v, ba)
 
     #set limits for the fitted parameters.
-    lower_bounds = [-10, -10, 0, 5, 1, 0.1, -np.inf]
-    upper_bounds = [10, 10, 360, 85, 500, 100, np.inf]
+    #CHANGE: the limits are now the constants LOWER_BOUNDS and UPPER_BOUNDS.
+    lower_bounds = LOWER_BOUNDS
+    upper_bounds = UPPER_BOUNDS
 
     #move any guess outside the limits onto the nearest limit.
     #least_squares stops with an error if a starting guess is outside the limits.
