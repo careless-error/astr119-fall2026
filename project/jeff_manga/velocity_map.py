@@ -129,7 +129,8 @@ Return x, y, v, ve as 2-D maps (rejected spaxels are NaN).
 
 After removing the galaxy's redshift, shifts in the H-alpha peak
 show gas moving toward or away from us. Only strong signals are
-used, with velocity errors approximated from one wavelength bin.
+used. Each velocity comes from the flux-weighted centre (centroid)
+of the H-alpha line, and its error comes from the cube's noise (ivar).
 '''
 def measure_velocities(flux, ivar, wave, z, snr_min=5):
     nwave, ny, nx = flux.shape
@@ -190,16 +191,50 @@ def measure_velocities(flux, ivar, wave, z, snr_min=5):
         np.isfinite(snr)
         & (snr >= snr_min)
         & (peak_signal > 0)
-        & (peak_index > 0)
-        & (peak_index < len(line_wave) - 1)
+        #CHANGE: the peak must be at least 2 bins from the window edges,
+        #so the 5 bins used for the centroid all lie inside the window.
+        & (peak_index >= 2)
+        & (peak_index <= len(line_wave) - 3)
     )
 
-    #convert the wavelength shifts to velocities relative to the galaxy.
-    v = C_KMS * (peak_wave - HALPHA) / HALPHA
+    #CHANGE: measure the line centre with a flux-weighted centroid instead
+    #of using the brightest bin. the brightest bin only allows velocities in
+    #steps of one bin (about 69 km/s), so the velocities came out in a few
+    #fixed values. the centroid can fall between bins.
+    #use the peak bin and 2 bins on each side (about 3 angstroms each way).
+    offsets = np.arange(-2, 3)
+    window_index = np.clip(peak_index[None, :, :] + offsets[:, None, None],
+                           0, len(line_wave) - 1)
 
-    #approximate each velocity error using one wavelength-bin width.
-    bin_width = np.gradient(line_wave)[peak_index]
-    ve = C_KMS * bin_width / HALPHA
+    #signal, wavelength, and inverse variance in the 5 bins of each spaxel.
+    window_signal = line_signal.filled(np.nan)[window_index, rows, cols]
+    window_wave = line_wave[window_index]
+    window_ivar = ivar[line_region][window_index, rows, cols]
+
+    #total line signal in the window (the centroid's weight sum).
+    total_signal = np.sum(window_signal, axis=0)
+    good &= np.isfinite(total_signal) & (total_signal > 0)
+
+    #centroid wavelength: lambda_c = sum(lambda_i * s_i) / sum(s_i).
+    with np.errstate(invalid="ignore", divide="ignore"):
+        centroid_wave = np.sum(window_wave * window_signal, axis=0) / total_signal
+
+        #error propagation: each bin's flux error moves the centroid by
+        #(lambda_i - lambda_c) / sum(s), so
+        #sigma_c^2 = sum( ((lambda_i - lambda_c) / sum(s))^2 / ivar_i ).
+        centroid_var = np.sum(
+            ((window_wave - centroid_wave) / total_signal) ** 2 / window_ivar,
+            axis=0,
+        )
+
+    #convert the wavelength shifts to velocities relative to the galaxy (km/s).
+    #v = c (lambda - lambda_0) / lambda_0
+    v = C_KMS * (centroid_wave - HALPHA) / HALPHA
+
+    #convert the centroid error to a velocity error (km/s).
+    #this includes only the flux noise in the line, not the noise in the
+    #background estimate, so it is a slight underestimate.
+    ve = C_KMS * np.sqrt(centroid_var) / HALPHA
 
     #replace rejected measurements with missing values.
     v = np.where(good, v, np.nan)
