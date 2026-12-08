@@ -48,12 +48,71 @@ NII_RED = 6585.27
 C_KMS = c.to("km/s").value
 
 
+#address of the MaNGA cubes on the SDSS Science Archive Server (data release 17).
+#Marvin (https://magrathea.sdss.org/marvin/) shows the same DR17 cubes.
+#the version v3_1_1 matches the drpall-v3_1_1 catalog.
+SAS_CUBE_URL = ("https://data.sdss.org/sas/dr17/manga/spectro/redux/v3_1_1/"
+                "{plate}/stack/manga-{plateifu}-LOGCUBE.fits.gz")
+
+
 '''
 Return the path to the galaxy's LOGCUBE file.
 The cube files are large and are not committed (see .gitignore).
+Accepts an uncompressed .fits cube or a downloaded .fits.gz cube.
+If neither exists, returns the .fits.gz path that download_cube would create.
 '''
 def cube_file(plateifu):
-    return MANGA_DIR / f"manga-{plateifu}-LOGCUBE.fits"
+    #CHANGE: also looks for the compressed .fits.gz file from download_cube.
+    plain = MANGA_DIR / f"manga-{plateifu}-LOGCUBE.fits"
+    if plain.exists():
+        return plain
+    return MANGA_DIR / f"manga-{plateifu}-LOGCUBE.fits.gz"
+
+
+'''
+Download the galaxy's LOGCUBE (about 100-200 MB) from the SDSS archive into
+MANGA_DIR, unless it is already there. Returns the path to the cube.
+The file is written under a temporary ".part" name and renamed only when the
+download is complete, so an interrupted download is never used as a cube.
+astropy reads the compressed .fits.gz file directly.
+'''
+def download_cube(plateifu):
+    import requests
+
+    path = cube_file(plateifu)
+    if path.exists():
+        return path
+
+    #the plate number is the part of plateifu before the dash.
+    plate = plateifu.split("-")[0]
+    url = SAS_CUBE_URL.format(plate=plate, plateifu=plateifu)
+    part = path.with_name(path.name + ".part")
+
+    print(f"Downloading {url}")
+    with requests.get(url, stream=True, timeout=60) as response:
+        #stop with an error if the file is missing (404) or the server fails.
+        response.raise_for_status()
+        total = int(response.headers.get("content-length", 0))
+        done = 0
+        next_report = 0.1
+
+        #write the file in 1 MB pieces, printing progress every 10%.
+        with open(part, "wb") as out:
+            for chunk in response.iter_content(chunk_size=1024 * 1024):
+                out.write(chunk)
+                done += len(chunk)
+                if total and done / total >= next_report:
+                    print(f"  {100 * done / total:.0f}% of {total / 1e6:.0f} MB")
+                    next_report += 0.1
+
+    #check that the whole file arrived before using it.
+    if total and done != total:
+        raise IOError(f"Download incomplete: {done} of {total} bytes.")
+    part.rename(path)
+
+    # TODO (storage stage): each cube uses 100-200 MB of disk space. decide
+    #   whether to delete it after the galaxy's results and figures are saved.
+    return path
 
 
 '''

@@ -15,8 +15,8 @@ Steps:
 Status (what works now, and what still needs to be fixed):
     working:  galaxy selection from the catalog, velocity map, velocity-field
               fit, disk vs disk + halo fit, and all figures.
-    TODO (download stage): the cube must already be in ../manga. next_galaxy
-              skips candidates without a cube on disk.
+    downloads: a missing cube is downloaded from the SDSS archive into
+              ../manga (velocity_map.download_cube).
     TODO (conclusion/storage stage):
               - the checks are placeholders that pass every galaxy.
               - no conclusion is drawn yet ("needs a halo" or not).
@@ -130,16 +130,15 @@ def load_done():
 
 '''
 Return the first plateifu in candidates (already ranked by
-rotation_candidates) that is not in done and has a cube on disk.
+rotation_candidates) that is not in done.
 '''
 def next_galaxy(candidates, done):
 
-    #go through the candidates in ranked order and return the first usable one.
+    #go through the candidates in ranked order and return the first not done.
+    #CHANGE: galaxies without a cube on disk are no longer skipped;
+    #run() downloads the cube instead.
     for plateifu in candidates['plateifu']:
         if plateifu in done:
-            continue
-        # TODO (download stage): download the cube here instead of skipping it.
-        if not velocity_map.cube_file(plateifu).exists():
             continue
         return plateifu
 
@@ -219,6 +218,9 @@ def run(plateifu):
     #read the redshift, stellar mass, and axis ratio from the catalog.
     z, mass_catalog, ba = velocity_map.catalog_values(plateifu)
 
+    #CHANGE: download the data cube if it is not already on disk.
+    velocity_map.download_cube(plateifu)
+
     # ---------- velocity map ----------
 
     #load the cube and save an image of the galaxy as a check.
@@ -295,7 +297,7 @@ if __name__ == "__main__":
     else:
         plateifu = pick_galaxy()
 
-    #stop if every candidate with a local cube is done.
+    #stop if every candidate is done.
     if plateifu is None:
         print("No galaxies left to analyze.")
         sys.exit()
