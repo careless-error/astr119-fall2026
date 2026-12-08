@@ -57,11 +57,6 @@ C_KMS = c.to("km/s").value
 SAS_CUBE_URL = ("https://data.sdss.org/sas/dr17/manga/spectro/redux/v3_1_1/"
                 "{plate}/stack/manga-{plateifu}-LOGCUBE.fits.gz")
 
-#address of the SDSS colour (g, r, i) photo of the galaxy, with the MaNGA fibre
-#bundle's hexagon drawn on it; Marvin shows the same image.
-SAS_IMAGE_URL = ("https://data.sdss.org/sas/dr17/manga/spectro/redux/v3_1_1/"
-                 "{plate}/images/{ifu}.png")
-
 
 '''
 Return the path to the galaxy's LOGCUBE file in CUBE_DIR (jeff_manga/cubes).
@@ -76,26 +71,6 @@ def cube_file(plateifu):
     if plain.exists():
         return plain
     return CUBE_DIR / f"manga-{plateifu}-LOGCUBE.fits.gz"
-
-
-'''
-Download the galaxy's SDSS colour photo to figures/sdss_image_<plateifu>.png,
-unless it is already there. Returns the path to the image.
-'''
-def download_image(plateifu):
-    import requests
-
-    path = FIG_DIR / f"sdss_image_{plateifu}.png"
-    if path.exists():
-        return path
-
-    #plateifu is "plate-ifu", e.g. 8138-9101.
-    plate, ifu = plateifu.split("-")
-    response = requests.get(SAS_IMAGE_URL.format(plate=plate, ifu=ifu), timeout=60)
-    response.raise_for_status()
-    FIG_DIR.mkdir(exist_ok=True)
-    path.write_bytes(response.content)
-    return path
 
 
 '''

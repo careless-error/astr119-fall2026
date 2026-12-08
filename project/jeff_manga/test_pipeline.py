@@ -22,8 +22,8 @@ import velocity_map
 Show the figures the pipeline saved for one galaxy, all in one window.
 '''
 def show_galaxy_figures(plateifu):
-    names = ["sdss_image", "reconstructed_image", "halpha_spectrum",
-             "velocity_map", "rotation_curve", "disk_vs_halo"]
+    names = ["reconstructed_image", "halpha_spectrum", "velocity_map",
+             "rotation_curve", "disk_vs_halo"]
     fig, axes = plt.subplots(2, 3, figsize=(16, 9))
     for ax in axes.flat:
         ax.axis("off")

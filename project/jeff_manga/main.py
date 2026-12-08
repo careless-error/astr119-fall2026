@@ -525,21 +525,6 @@ def run(plateifu):
     velocity_map.plot_reconstructed_image(flux, plateifu)
     print(f"   saved figures/reconstructed_image_{plateifu}.png")
 
-    #CHANGE: also show the SDSS colour photo, to compare with the reconstructed image.
-    #a failed download (e.g. no internet) does not stop the run.
-    try:
-        velocity_map.download_image(plateifu)
-        print(f"   saved figures/sdss_image_{plateifu}.png (SDSS colour photo)")
-        flag = review_figure("sdss_image", plateifu,
-            """the galaxy in colour, with the pink hexagon showing where the fibre
-            bundle was placed. The hexagon should be centred on the galaxy and
-            cover most of it. Blue regions have young stars (and H-alpha gas);
-            the redder centre is mostly old stars.""")
-        if flag:
-            review_flags.append(flag)
-    except Exception as err:
-        print(f"   could not download the SDSS photo ({err}); continuing without it")
-
     flag = review_figure("reconstructed_image", plateifu,
         """a galaxy near the middle of a hexagon (the fibre bundle's shape),
         brightest at its centre and fading outward, and roughly as squashed as
