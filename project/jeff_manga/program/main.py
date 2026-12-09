@@ -1136,7 +1136,7 @@ def run(plateifu, say=print, review=None):
         row["flags"] = ";".join(review_flags + ["the rotation curve does not fit (judged by eye)"])
         heading("What may be wrong", say)
         explain(row["findings"]["What may be wrong"], say)
-        heading("Answer", say)
+        heading("Result", say)
         explain(row["conclusion"], say)
         return row
 
@@ -1191,7 +1191,7 @@ def run(plateifu, say=print, review=None):
         row["flags"] = ";".join(review_flags + halo_no)
         heading("What may be wrong", say)
         explain(row["findings"]["What may be wrong"], say)
-        heading("Answer", say)
+        heading("Result", say)
         explain(row["conclusion"], say)
         return row
 
@@ -1209,7 +1209,7 @@ def run(plateifu, say=print, review=None):
     #a direct answer, then how it was decided; the answer is saved in the row.
     row["conclusion"] = conclusion(fit, flags)
     #CHANGE: just the answer, with no explanation paragraph after it.
-    heading("Answer", say)
+    heading("Result", say)
     explain(row["conclusion"], say)
     return row
 

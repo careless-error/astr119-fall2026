@@ -90,8 +90,13 @@ def fit_question(stage, plateifu):
     Inputs: stage, "rotation" or "halo"; plateifu, the galaxy's ID.
     Returns "Yes", "No", or None if not answered yet.
     '''
-    return st.radio(" ".join(main.QUESTION[stage].split()), ["Yes", "No"],
-                    index=None, horizontal=True, key=f"question_{plateifu}_{stage}")
+    #CHANGE: in its own bordered box so the question stands out.
+    with st.container(border=True):
+        st.markdown("#### Check the fit")
+        st.markdown("**" + " ".join(main.QUESTION[stage].split()) + "**")
+        return st.radio("Your answer", ["Yes", "No"], index=None, horizontal=True,
+                        label_visibility="collapsed",
+                        key=f"question_{plateifu}_{stage}")
 
 
 def wait_for_answer():
@@ -113,7 +118,7 @@ def does_not_fit(row, plateifu):
     '''
     st.header("What may be wrong")
     show_findings("What may be wrong", row)
-    st.header("The answer")
+    st.header("Result")
     st.subheader(row["conclusion"])
     keep_or_discard(row, plateifu)
     st.stop()
@@ -162,9 +167,7 @@ def keep_or_discard(row, plateifu):
         if summary.exists():
             st.image(str(summary))
         return
-    st.write("Keeping it adds it to the saved results, and this galaxy will not "
-             "be offered as a new galaxy again. Discarding deletes its figures; "
-             "its data cube is kept so it can be run again.")
+    st.write("Keep saves it to the results. Discard deletes its figures.")
     keep_col, discard_col, _ = st.columns([1, 1, 4])
     if keep_col.button("Keep", type="primary", width="stretch"):
         main.save_result(row)
@@ -301,33 +304,19 @@ with analysis_tab:
         st.header("Warning signs")
         st.warning(main.to_markdown(row["findings"]["Warning signs"]))
 
-    # ---------- the answer, with the four key figures together ----------
-    st.header("The answer")
+    # ---------- the result ----------
+    #CHANGE: only the conclusion and the halo's share of the speed (the
+    #number the project set out to report); the figures are shown above.
+    st.header("Result")
     with st.container(border=True):
         if fitted:
             st.subheader(row["conclusion"])
-            c = st.columns(3)
-            #the reduced chi-squared values, without a verdict in words.
-            c[0].metric("Stars alone: reduced chi-squared", f"{row['disk_chi2_red']:.1f}",
-                        "≈1 is a good match", delta_color="off")
-            c[1].metric("Stars + halo: reduced chi-squared", f"{row['halo_chi2_red']:.1f}",
-                        "≈1 is a good match", delta_color="off")
-            c[2].metric(f"Halo's share of the speed at {row['r_outer_kpc']:.0f} kpc",
-                        f"{row['v_halo_outer']:.0f} km/s",
-                        f"± {row['v_halo_outer_err']:.0f} km/s", delta_color="off")
+            st.metric(f"Halo's share of the orbital speed at {row['r_outer_kpc']:.0f} kpc",
+                      f"{row['v_halo_outer']:.0f} ± {row['v_halo_outer_err']:.0f} km/s")
         else:
             st.subheader("No answer for this galaxy")
             st.write("The data were not good enough to fit: " +
                      str(row.get("flags", "")).replace(";", "; ") + ".")
 
-        #the four figures that tell the story, side by side.
-        story = [("reconstructed_image", "The galaxy"),
-                 ("velocity_map", "Its gas spins (red away, blue toward us)"),
-                 ("rotation_curve", "Orbital speed at each distance"),
-                 ("disk_vs_halo", "Stars alone (red) vs. stars + halo (blue)")]
-        for column, (name, label) in zip(st.columns(4), story):
-            with column:
-                st.markdown(f"**{label}**")
-                figure(name, plateifu, caption=False)
 
     keep_or_discard(row, plateifu)
