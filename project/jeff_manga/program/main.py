@@ -654,14 +654,21 @@ EXPLAIN = {
 #what each figure shows (printed under it in the terminal, shown with it in the browser).
 CAPTION = {
     "reconstructed_image": """
-        The galaxy as an ordinary picture, made by adding up all the light at each spot.
+        Each spaxel's brightness, with all its wavelengths added together. The
+        bright centre is the dense core of stars; the fainter oval around it is
+        the disk, and its oval shape shows the disk is tilted.
         """,
     "halpha_spectrum": """
-        The light from one bright spot. The H-alpha spike should sit on its dashed
-        line, which shows the measured speed is right.
+        How bright the light from this spaxel is at each wavelength. The spikes
+        are light from glowing gas: H-alpha from hydrogen, with a nitrogen line
+        ([N II]) on each side. The dashed lines mark where each spike would be
+        if the gas moved at the speed the program measured, so spikes sitting
+        on their lines mean the speed measurement worked.
         """,
     "velocity_map": """
-        Red gas is moving away from us and blue gas toward us: the disk is spinning.
+        One side of the disk is moving away from us and the other side toward
+        us, the pattern of a spinning disk. The program fits this pattern to find
+        the disk's centre and tilt.
         """,
     "rotation_curve": """
         Each dot is the orbital speed in one spaxel. The black curve is the fitted
@@ -669,8 +676,10 @@ CAPTION = {
         centre and levels off at a top speed V_max.
         """,
     "disk_vs_halo": """
-        Red: the best the stars alone can do. Blue: stars plus a dark-matter halo.
-        Where the dots are above the red curve, the stars do not have enough mass.
+        The red curve is the orbital speed the stars' gravity alone would give
+        at each distance. Where the measured speeds (dots) are above it, the
+        stars do not have enough mass, and the blue curve shows how a halo's
+        extra gravity can make up the difference.
         """,
 }
 

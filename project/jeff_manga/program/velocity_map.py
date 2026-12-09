@@ -537,7 +537,7 @@ def plot_halpha_spectrum(flux, wave, z, v, plateifu):
     axes[0].set_xlabel("Observed wavelength (Å)")
     axes[0].set_ylabel(flux_label)
     axes[0].legend(loc="upper right")
-    add_titles(axes[0], "The light from one spot in the galaxy", subtitle)
+    add_titles(axes[0], "The light from one spaxel in the galaxy", subtitle)
 
     #zoom on H-alpha: the dashed lines are where the three lines should be
     #for the measured velocity (they share the gas's velocity, so all three
@@ -557,7 +557,7 @@ def plot_halpha_spectrum(flux, wave, z, v, plateifu):
     axes[1].set_ylim(zoom_flux.min() - pad, top + pad)
     axes[1].set_xlabel("Observed wavelength (Å)")
     axes[1].set_ylabel(flux_label)
-    axes[1].set_title("Zoom: each spike should sit on its dashed line", loc="left")
+    axes[1].set_title("Zoom on H-alpha and the two nitrogen [N II] lines", loc="left")
 
     fig.tight_layout()
     fig.savefig(figure_path("halpha_spectrum", plateifu), dpi=200)
