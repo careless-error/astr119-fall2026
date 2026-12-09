@@ -487,29 +487,6 @@ def conclusion(fit, flags=()):
 
 
 '''
-Explain how the answer from conclusion() was decided (the BIC), with this
-galaxy's numbers. fit is the dict from disk_vs_halo.fit_models.
-Returns text in the paragraph layout used by explain/to_markdown.
-'''
-def how_decided(fit):
-    #CHANGE: says what the BIC does, with this galaxy's numbers. the halo
-    #model's extra charge is 2 ln(N): it has 3 adjustable numbers, stars-only 1.
-    penalty = 2 * np.log(fit["n_points"])
-    winner = "stars-plus-halo" if fit["delta_bic"] >= 0 else "stars-only"
-    return f"""
-        How this was decided: for each model, every point's miss is measured in
-        error bars, squared, and added up. The stars-only curve totals
-        {fit['disk_chi2']:,.0f} and the stars-plus-halo curve totals
-        {fit['halo_chi2']:,.0f}. The halo model has two more adjustable numbers,
-        which always let it fit a little better, so it is charged {penalty:.0f}
-        extra for them (twice the natural log of the {fit['n_points']} points).
-        After that charge, the {winner} model's total is
-        {abs(fit['delta_bic']):,.0f} lower; a difference above 10 counts as
-        strong evidence. This comparison is called the BIC.
-        """
-
-
-'''
 Checks after the disk/halo fit. fit is the dict from disk_vs_halo.fit_models.
 Returns a list of flags (empty means "ok"); flags mark the galaxy for review.
 '''
@@ -1242,13 +1219,9 @@ def run(plateifu, say=print, review=None):
 
     #a direct answer, then how it was decided; the answer is saved in the row.
     row["conclusion"] = conclusion(fit, flags)
+    #CHANGE: just the answer, with no explanation paragraph after it.
     heading("Answer", say)
     explain(row["conclusion"], say)
-    #how the BIC decides is only explained when the answer rests on it
-    #(with warning signs, the answer already gives the BIC difference).
-    if not flags:
-        say("")
-        explain(how_decided(fit), say)
     return row
 
 if __name__ == "__main__":

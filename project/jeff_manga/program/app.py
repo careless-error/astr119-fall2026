@@ -307,9 +307,6 @@ with analysis_tab:
     with st.container(border=True):
         if fitted:
             st.subheader(row["conclusion"])
-            #how the BIC decides is only explained when the answer rests on it.
-            if row["status"] == "ok":
-                st.markdown(main.to_markdown(main.how_decided(row)))
             c = st.columns(3)
             #the reduced chi-squared values, without a verdict in words.
             c[0].metric("Stars alone: reduced chi-squared", f"{row['disk_chi2_red']:.1f}",
