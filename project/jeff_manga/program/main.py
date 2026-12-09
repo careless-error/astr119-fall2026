@@ -1,8 +1,11 @@
 """
 Does a galaxy need dark matter? This program measures how fast the gas in a
 MaNGA galaxy orbits at each distance from the centre, and tests whether the
-galaxy's stars alone can explain those speeds or whether a dark-matter halo
-is needed.
+gravity of the galaxy's stars alone can explain those speeds. If the gas
+orbits faster than the stars can account for, something unseen must be adding
+gravity. A dark-matter halo, a large cloud of invisible mass surrounding the
+galaxy, is one plausible explanation, so the program also tests whether stars
+plus a halo match the measured speeds.
 
 Run it (from any folder):
     python main.py             #choose a galaxy from a menu
@@ -566,11 +569,13 @@ def delete_other_galaxies():
 #what each part of a run is about, explained before its results are shown.
 EXPLAIN = {
     "intro": """
-        Do this galaxy's stars have enough mass to hold its gas in orbit? The
-        faster gas orbits, the more mass must be pulling on it from inside its
-        orbit. So we measure how fast the gas orbits at each distance from the
-        centre and compare that with what the stars alone could do. Any mass the
-        stars cannot account for is dark matter.
+        Does a galaxy need dark matter? This program measures how fast the gas in
+        a MaNGA galaxy orbits at each distance from the centre, and tests whether
+        the gravity of the galaxy's stars alone can explain those speeds. If the
+        gas orbits faster than the stars can account for, something unseen must
+        be adding gravity. A dark-matter halo, a large cloud of invisible mass
+        surrounding the galaxy, is one plausible explanation, so the program also
+        tests whether stars plus a halo match the measured speeds.
         """,
     "galaxy": """
         The catalog gives the galaxy's distance (from its redshift), the total
