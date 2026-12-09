@@ -12,6 +12,10 @@ then its figures), then the answer with the four key figures side by side,
 and finally the checks and the choice to keep or discard the result.
 """
 
+#do not write __pycache__ folders: they would only clutter this folder.
+import sys
+sys.dont_write_bytecode = True
+
 import matplotlib
 matplotlib.use("Agg")   #figures are only saved to files here, never opened in windows
 

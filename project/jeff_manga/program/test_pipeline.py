@@ -12,6 +12,10 @@ Run (from any folder):
 Close the figure window to continue to the keep/discard question.
 """
 
+#do not write __pycache__ folders: they would only clutter this folder.
+import sys
+sys.dont_write_bytecode = True
+
 import matplotlib.pyplot as plt
 
 import main
@@ -84,6 +88,11 @@ def run_reference_check():
     print(f"status: {row['status']}  (expected ok)")
     print("Reference check passed." if failed == 0 and row["status"] == "ok"
           else f"Reference check FAILED: {failed} value(s) differ from the known answer.")
+
+    #the check's figures are not a result: delete them, unless this galaxy's
+    #result was kept (then its figures belong with it).
+    if REFERENCE_GALAXY not in main.load_done():
+        main.delete_figures(REFERENCE_GALAXY)
 
 
 '''

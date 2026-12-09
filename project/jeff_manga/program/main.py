@@ -28,7 +28,10 @@ or copied anywhere:
     data/results.csv  every kept result (made the first time one is kept)
 """
 
+#do not write __pycache__ folders: they would only clutter this folder.
 import sys
+sys.dont_write_bytecode = True
+
 import textwrap
 from datetime import date
 from pathlib import Path
