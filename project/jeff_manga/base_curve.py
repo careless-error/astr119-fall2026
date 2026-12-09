@@ -154,31 +154,32 @@ def extract_rotation_curve(vf, best_par, wedge_deg=30):
 
 
 '''
-Save the measured rotation speeds and the best-fit curve to figures/.
+Save the measured rotation speeds and the best-fit curve in the galaxy's folder.
+kpc_per_pixel converts radii (pixels) to kiloparsecs, so the plot uses the
+same distance units as the disk vs. halo plot.
 '''
-def plot_rotation_curve(vf, best_par, r, v_rot, v_rot_err, plateifu):
+def plot_rotation_curve(vf, best_par, r, v_rot, v_rot_err, plateifu, kpc_per_pixel):
 
-    #calculate a smooth rotation curve from the best-fit model.
+    #CHANGE: radii in kpc instead of pixels.
+    to_kpc = kpc_per_pixel
     r_model = np.linspace(0, r.max(), 200)
     v_model = vf.rotation_curve(r_model, best_par[4:6])
 
-    #create the figure.
     fig, ax = plt.subplots(figsize=(8, 6))
+    ax.errorbar(r * to_kpc, v_rot, yerr=v_rot_err, fmt="o", ms=3, color="tab:blue",
+                ecolor="0.75", elinewidth=0.8, alpha=0.7, label="Measured (one point per spaxel)")
+    ax.plot(r_model * to_kpc, v_model, color="black", lw=2,
+            label=r"Disk model: $V_{max} \tanh(r/h)$")
+    ax.axhline(0, color="0.6", lw=0.8)
+    ax.set_xlabel("Distance from centre (kpc)")
+    ax.set_xlim(0, None)
+    ax.set_ylabel("Orbital speed (km/s)")
+    ax.legend(loc="lower right")
 
-    #plot the measured rotation speeds with their errors.
-    ax.errorbar(r, v_rot, yerr=v_rot_err, fmt=".", alpha=0.4, label="Measurements")
+    #CHANGE: the subtitle states the fitted tilt and top speed.
+    from velocity_map import add_titles
+    add_titles(ax, "How fast the gas orbits",
+               f"{plateifu}  ·  tilt {best_par[3]:.0f}°, top speed {best_par[4]:.0f} km/s")
 
-    #plot the best-fit rotation curve.
-    ax.plot(r_model, v_model, color="red", label="Best-fit model")
-
-    #label the plot.
-    ax.set_xlabel("Radius (pixels)")
-    ax.set_ylabel("Rotation speed (km/s)")
-    ax.set_title(f"Rotation curve: {plateifu}")
-    ax.legend()
-
-    #save the figure.
-    #CHANGE: close the figure instead of showing it, so batch runs do not pause.
-    fig.tight_layout()
     fig.savefig(figure_path("rotation_curve", plateifu), dpi=200)
     plt.close(fig)

@@ -21,6 +21,22 @@ import matplotlib.pyplot as plt
 from astropy.io import fits
 from astropy.constants import c
 
+#CHANGE: one clean look for every figure the program makes
+#(base_curve and disk_vs_halo import this module, so they get it too).
+plt.rcParams.update({
+    "font.size": 12,
+    "axes.titlesize": 14,
+    "axes.titleweight": "bold",
+    "axes.labelsize": 12,
+    "axes.spines.top": False,
+    "axes.spines.right": False,
+    "legend.frameon": False,
+    "savefig.bbox": "tight",
+})
+
+#size of one spaxel on the sky, in arcseconds.
+SPAXEL_ARCSEC = 0.5
+
 #find folders from this file's location so the script runs from any directory.
 #CHANGE: paths no longer depend on the folder the script is run from.
 HERE = Path(__file__).resolve().parent
@@ -59,6 +75,26 @@ C_KMS = c.to("km/s").value
 SAS_CUBE_URL = ("https://data.sdss.org/sas/dr17/manga/spectro/redux/v3_1_1/"
                 "{plate}/stack/manga-{plateifu}-LOGCUBE.fits.gz")
 
+
+
+'''
+Return the edges of a cube image in arcseconds from the cube centre, as
+[left, right, bottom, top] for imshow(extent=...). shape is (ny, nx).
+'''
+def sky_extent(shape):
+    ny, nx = shape
+    half_x, half_y = nx / 2 * SPAXEL_ARCSEC, ny / 2 * SPAXEL_ARCSEC
+    return [-half_x, half_x, -half_y, half_y]
+
+
+'''
+Write a figure's title in bold with a smaller grey line under it (the galaxy
+ID and a short note), so every figure says what it shows and for which galaxy.
+'''
+def add_titles(ax, title, subtitle):
+    ax.set_title(title, loc="left", pad=22)
+    ax.text(0, 1.02, subtitle, transform=ax.transAxes, fontsize=10, color="0.4",
+            va="bottom")
 
 
 '''
@@ -366,36 +402,36 @@ relative to the galaxy's median velocity.
 '''
 def plot_velocity_map(v, ve, plateifu):
 
-    #subtract the median velocity for display.
+    #subtract the median velocity, so the galaxy as a whole is at 0 and only
+    #the rotation is left: one side moves away (red), the other toward us (blue).
     v_display = v - np.nanmedian(v)
 
-    #choose equal color limits, reducing the effect of extreme values.
+    #equal colour limits on both sides, ignoring the most extreme 2%.
     limit = max(
         float(np.nanpercentile(np.abs(v_display), 98)),
         float(np.nanmedian(ve))
     )
 
     fig, ax = plt.subplots(figsize=(7, 6))
+    ax.set_facecolor("0.93")   #light grey where no velocity was measured
 
-    #plot the velocities and hide rejected measurements
     im = ax.imshow(
         np.ma.masked_invalid(v_display),
         origin="lower",
         cmap="RdBu_r",
         vmin=-limit,
-        vmax=limit
+        vmax=limit,
+        extent=sky_extent(v.shape),
     )
+    ax.set_xlabel("Distance from centre (arcsec)")
+    ax.set_ylabel("Distance from centre (arcsec)")
+    add_titles(ax, "How the gas is moving",
+               f"{plateifu}  ·  grey: H-alpha too weak to measure")
 
-    ax.set_xlabel("x (pixels)")
-    ax.set_ylabel("y (pixels)")
-    ax.set_title(f"H-alpha velocity map: {plateifu}")
+    colorbar = fig.colorbar(im, ax=ax)
+    colorbar.set_label("Velocity along our line of sight (km/s)\n"
+                       "blue = toward us          red = away from us")
 
-    #add a color scale showing velocity.
-    fig.colorbar(im, ax=ax, label="Velocity relative to median (km/s)")
-
-    #save the map.
-    #CHANGE: close the figure instead of showing it, so batch runs do not pause.
-    fig.tight_layout()
     fig.savefig(figure_path("velocity_map", plateifu), dpi=200)
     plt.close(fig)
 
@@ -413,20 +449,16 @@ def plot_reconstructed_image(flux, plateifu):
     values = image.compressed()
     vmin, vmax = np.percentile(values, [5, 99])
 
-    #create the figure and plotting area.
     fig, ax = plt.subplots(figsize=(7, 6))
+    ax.set_facecolor("black")   #outside the fibre bundle there is no data
+    im = ax.imshow(image, origin="lower", cmap="inferno", vmin=vmin, vmax=vmax,
+                   extent=sky_extent(image.shape))
+    ax.set_xlabel("Distance from centre (arcsec)")
+    ax.set_ylabel("Distance from centre (arcsec)")
+    add_titles(ax, "What the galaxy looks like",
+               f"{plateifu}  ·  MaNGA light averaged over 3600-10300 Å")
+    fig.colorbar(im, ax=ax, label=r"Brightness ($10^{-17}$ erg s$^{-1}$ cm$^{-2}$ Å$^{-1}$)")
 
-    #display the image with the bottom row at the bottom.
-    im = ax.imshow(image, origin="lower", cmap="gray", vmin=vmin, vmax=vmax)
-
-    #label the image and its brightness scale.
-    ax.set_xlabel("x (pixels)")
-    ax.set_ylabel("y (pixels)")
-    ax.set_title(f"Reconstructed image: {plateifu}")
-    fig.colorbar(im, ax=ax, label="Mean flux")
-
-    #save the figure.
-    fig.tight_layout()
     fig.savefig(figure_path("reconstructed_image", plateifu), dpi=200)
     plt.close(fig)
 
@@ -474,15 +506,16 @@ def plot_halpha_spectrum(flux, wave, z, v, plateifu):
     if np.any(np.isfinite(passed)):
         row, col = np.unravel_index(np.nanargmax(passed), passed.shape)
         v_spaxel = v[row, col]
-        title = f"Strongest H-alpha spaxel: {plateifu}, v = {v_spaxel:.0f} km/s"
+        subtitle = (f"{plateifu}  ·  brightest H-alpha spaxel, gas moving "
+                    f"{v_spaxel:+.0f} km/s relative to the galaxy")
     else:
         if np.any(np.isfinite(line_height)):
             row, col = np.unravel_index(np.nanargmax(line_height), line_height.shape)
         else:
             row, col = line_height.shape[0] // 2, line_height.shape[1] // 2
         v_spaxel = 0.0
-        title = (f"{plateifu}: no spaxel passed the H-alpha cut; "
-                 "line expected at the galaxy's redshift")
+        subtitle = (f"{plateifu}  ·  no spaxel passed the H-alpha cut; "
+                    "lines drawn at the galaxy's redshift")
     spectrum = flux[:, row, col]
 
     #CHANGE: shift the expected lines by this spaxel's velocity,
@@ -492,48 +525,39 @@ def plot_halpha_spectrum(flux, wave, z, v, plateifu):
     #predict where H-alpha appears in this spaxel's observed spectrum.
     halpha_observed = HALPHA * shift
 
-    #create one plot for the full spectrum and one for a closer view.
-    fig, axes = plt.subplots(2, 1, figsize=(10, 7))
+    #top: the whole spectrum; bottom: a zoom on H-alpha and the two [N II] lines.
+    fig, axes = plt.subplots(2, 1, figsize=(10, 7.5),
+                             gridspec_kw={"height_ratios": [1, 1.3]})
+    flux_label = r"Flux ($10^{-17}$ erg s$^{-1}$ cm$^{-2}$ Å$^{-1}$)"
 
-    #draw the same spectrum in both plots.
-    for ax in axes:
-        ax.step(wave, spectrum, where="mid", label=f"Spaxel ({col}, {row})")
+    axes[0].plot(wave, spectrum, color="0.25", lw=0.7)
+    axes[0].axvspan(halpha_observed - 50, halpha_observed + 50, color="tab:red",
+                    alpha=0.12, label="zoomed below")
+    axes[0].set_xlabel("Observed wavelength (Å)")
+    axes[0].set_ylabel(flux_label)
+    axes[0].legend(loc="upper right")
+    add_titles(axes[0], "The light from one spot in the galaxy", subtitle)
 
-        #mark the predicted H-alpha wavelength.
-        ax.axvline(halpha_observed, color="red", linestyle="--", label="Expected H-alpha")
-
-        #label the axes and identify the plotted lines.
-        ax.set_xlabel("Observed wavelength (Å)")
-        ax.set_ylabel(r"Flux ($10^{-17}$ erg s$^{-1}$ cm$^{-2}$ Å$^{-1}$ spaxel$^{-1}$)")
-        ax.legend()
-
-    #label the full spectrum.
-    axes[0].set_title(title)
-
-    #zoom the second plot to the region around H-alpha.
-    axes[1].set_xlim(halpha_observed - 50, halpha_observed + 50)
-
-    #mark the two [N II] lines, shifted the same way as H-alpha.
-    #they share the gas's velocity, so all three lines should line up at once.
-    for i, nii in enumerate((NII_BLUE, NII_RED)):
-        axes[1].axvline(
-            nii * shift,
-            color="gray",
-            linestyle=":",
-            label="[N II]" if i == 0 else None
-        )
-
-    #redraw the legend so it includes the [N II] entry.
-    axes[1].legend()
-
-    #rescale y to the flux inside the zoom window.
+    #zoom on H-alpha: the dashed lines are where the three lines should be
+    #for the measured velocity (they share the gas's velocity, so all three
+    #shift together).
     zoom = np.abs(wave - halpha_observed) < 50
+    axes[1].step(wave[zoom], spectrum[zoom], where="mid", color="0.25")
     zoom_flux = spectrum[zoom].compressed()
-    pad = 0.05 * (zoom_flux.max() - zoom_flux.min())
-    axes[1].set_ylim(zoom_flux.min() - pad, zoom_flux.max() + pad)
-    axes[1].set_title("H-alpha region")
+    pad = 0.08 * (zoom_flux.max() - zoom_flux.min())
+    top = zoom_flux.max() + 3 * pad
+    for name, rest, color in (("[N II]", NII_BLUE, "0.5"), ("H-alpha", HALPHA, "tab:red"),
+                              ("[N II]", NII_RED, "0.5")):
+        axes[1].axvline(rest * shift, color=color, ls="--", lw=1.2)
+        axes[1].text(rest * shift, top, name, color=color, ha="center", va="top",
+                     fontsize=11, fontweight="bold",
+                     bbox=dict(facecolor="white", edgecolor="none", pad=1))
+    axes[1].set_xlim(halpha_observed - 50, halpha_observed + 50)
+    axes[1].set_ylim(zoom_flux.min() - pad, top + pad)
+    axes[1].set_xlabel("Observed wavelength (Å)")
+    axes[1].set_ylabel(flux_label)
+    axes[1].set_title("Zoom: each spike should sit on its dashed line", loc="left")
 
-    #save the figure.
     fig.tight_layout()
     fig.savefig(figure_path("halpha_spectrum", plateifu), dpi=200)
     plt.close(fig)

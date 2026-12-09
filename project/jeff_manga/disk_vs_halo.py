@@ -311,24 +311,38 @@ def plot_models(r_kpc, v_rot, v_rot_err, fit, plateifu):
     v_model_disk = v_disk(r_model, fit["disk_R_d"], m)
     v_model_halo = v_total(r_model, fit["halo_R_d"], fit["halo_rho0"], fit["halo_r_c"], m)
 
-    fig, ax = plt.subplots(figsize=(8, 6))
-    ax.errorbar(r_kpc, v_rot, yerr=v_rot_err, fmt=".", alpha=0.4, label="Measurements")
-    ax.plot(r_model, v_model_disk, color="red", label="Stellar disk")
-    ax.plot(r_model, v_model_halo, color="blue", label="Stellar disk + halo")
+    #CHANGE: the two parts of the halo model drawn separately (faint), so the
+    #share of the speed from the stars and from the halo can be seen.
+    v_stars_part = v_disk(r_model, fit["halo_R_d"], m)
+    v_halo_part = v_halo(r_model, fit["halo_rho0"], fit["halo_r_c"])
 
-    #CHANGE: draw other disk + halo solutions that fit about equally well
-    #(dashed), so it is clear the best-fit parameters are not unique.
-    #nothing extra is drawn for a clean fit.
+    fig, ax = plt.subplots(figsize=(8, 6))
+    ax.errorbar(r_kpc, v_rot, yerr=v_rot_err, fmt="o", ms=3, color="0.35",
+                ecolor="0.8", elinewidth=0.8, alpha=0.6, label="Measured")
+    ax.plot(r_model, v_model_disk, color="tab:red", lw=2.5, label="Stars only")
+    ax.plot(r_model, v_model_halo, color="tab:blue", lw=2.5, label="Stars + dark-matter halo")
+    ax.plot(r_model, v_stars_part, color="tab:blue", lw=1.2, ls=":",
+            label="   stars' share in that model")
+    ax.plot(r_model, v_halo_part, color="tab:blue", lw=1.2, ls="--",
+            label="   halo's share in that model")
+
+    #other disk + halo solutions that fit about equally well (nothing extra
+    #is drawn for a clean fit).
     for i, par in enumerate(fit.get("similar_solutions", [])):
         R_d, rho0, r_c = par
-        label = "Other disk + halo solution (fits about as well)" if i == 0 else None
-        ax.plot(r_model, v_total(r_model, R_d, rho0, r_c, m), color="blue",
-                ls="--", alpha=0.6, label=label)
-    ax.set_xlabel("Radius (kpc)")
-    ax.set_ylabel("Rotation speed (km/s)")
-    ax.set_title(f"Disk vs. disk + halo: {plateifu}")
-    ax.legend()
+        label = "Other halo solution that fits about as well" if i == 0 else None
+        ax.plot(r_model, v_total(r_model, R_d, rho0, r_c, m), color="tab:purple",
+                ls="-.", alpha=0.7, label=label)
 
-    fig.tight_layout()
+    ax.set_xlim(0, None)
+    ax.set_ylim(0, None)
+    ax.set_xlabel("Distance from centre (kpc)")
+    ax.set_ylabel("Orbital speed (km/s)")
+    ax.legend(loc="lower right", fontsize=10)
+    from velocity_map import add_titles
+    add_titles(ax, "Can the stars alone explain the rotation?",
+               f"{plateifu}  ·  BIC difference {fit['delta_bic']:.0f} "
+               "(above 10: the halo model is strongly preferred)")
+
     fig.savefig(figure_path("disk_vs_halo", plateifu), dpi=200)
     plt.close(fig)

@@ -302,8 +302,8 @@ def screen_rotation_curve(r, v_rot, v_rot_err):
 
 
 '''
-One-sentence conclusion from the data: does the disk + dark-matter halo fit
-the rotation curve better than the stars alone?
+Short answer to "does this galaxy need dark matter?", from the data: does
+stars plus a dark-matter halo fit the rotation curve better than stars alone?
 Uses the BIC difference (BIC of disk only minus BIC of disk + halo; positive
 favours the halo). BIC is chi-squared plus a penalty for each extra parameter,
 so the halo only wins if it improves the fit by more than its two extra
@@ -313,19 +313,20 @@ fit is the dict from disk_vs_halo.fit_models. Returns a string.
 '''
 def conclusion(fit):
     dbic = fit["delta_bic"]
-    numbers = (f"(BIC difference {dbic:.0f}; reduced chi-squared "
-               f"{fit['halo_chi2_red']:.1f} with halo vs {fit['disk_chi2_red']:.1f} stars only)")
     if dbic > 10:
-        verdict = "The dark-matter halo fit is much better than the stars alone"
+        verdict = ("Yes. The stars alone cannot explain how fast this galaxy's gas "
+                   "orbits; adding a dark-matter halo fits far better.")
     elif dbic > 6:
-        verdict = "The dark-matter halo fit is better than the stars alone"
+        verdict = "Probably. Adding a dark-matter halo fits clearly better than the stars alone."
     elif dbic > 2:
-        verdict = "The dark-matter halo fit is slightly better than the stars alone"
+        verdict = "Possibly. Adding a dark-matter halo fits a little better than the stars alone."
     elif dbic >= -2:
-        verdict = "The data cannot tell the halo fit and the stars alone apart"
+        verdict = "Cannot tell. The stars alone and stars plus a halo fit about equally well."
     else:
-        verdict = "The stars alone fit better; the halo is not needed"
-    return f"{verdict} {numbers}."
+        verdict = "No. The stars alone explain the rotation; a dark-matter halo is not needed."
+    return (f"{verdict} (BIC difference {dbic:.0f}, where above 10 counts as decisive. "
+            f"BIC compares the two fits while penalising the halo model for its two "
+            f"extra parameters.)")
 
 
 '''
@@ -514,46 +515,74 @@ def delete_other_galaxies():
 
 # ========== text shared by the terminal and the browser interface ==========
 
-#explanation shown at the start of each step (with some of the science).
+#what each part of a run is about, explained before its results are shown.
 EXPLAIN = {
-    "catalog": """Redshift z stretches every wavelength by (1 + z) and gives the
-        distance. A tilted circular disk looks squashed to b/a = cos(i), which
-        gives a first guess for the inclination i.""",
-    "cube": """MaNGA records a spectrum at every position (spaxel); averaging over
-        wavelength turns the cube into an ordinary picture.""",
-    "velocities": """H-alpha (6564.6 Å) comes from gas ionized by young stars. Its
-        Doppler shift gives the gas velocity, v = c (lambda - lambda_0) / lambda_0;
-        spaxels with signal-to-noise below 5 are left out.""",
-    "disk_fit": """A thin tilted disk rotating at V(r) = Vmax tanh(r / h) is fitted to
-        the map: v_observed = v_bulk + V(r) sin(i) cos(theta).""",
-    "rotation_curve": """Spaxels within 30 deg of the major axis are corrected to their
-        true circular speed (near the minor axis the correction blows up the noise).""",
-    "disk_vs_halo": """Gravity sets the speed, v^2 = G M(<r) / r. Stars alone (red)
-        predict a falling curve; a flat curve needs extra unseen mass, a dark-matter
-        halo (blue). BIC compares the fits and penalises the halo's extra parameters.""",
-    "checks": """Flags: parameters at a limit, errors larger than values, poor reduced
-        chi-squared, equally good alternative solutions, or figures marked wrong.""",
+    "intro": """The question for each galaxy is whether its stars alone can
+        hold it together, or whether it needs extra, invisible mass: dark matter.
+        Gas in a disk galaxy orbits the centre, and how fast it orbits at each
+        distance tells us how much mass lies inside that distance. So we measure
+        the orbital speed of the gas across the galaxy and compare it with what
+        the stars could produce on their own.""",
+    "galaxy": """The MaNGA catalog tells us how far away the galaxy is (from its
+        redshift, how much the expansion of the universe has stretched its light),
+        how much mass is in its stars (from how bright it is), and how oval it
+        looks. A round disk seen at a tilt looks oval, so the oval shape gives a
+        first estimate of how tilted the disk is.""",
+    "gas": """MaNGA recorded a full spectrum, the light spread out by colour, at
+        thousands of spots across the galaxy. Hydrogen gas glows at one exact
+        colour called H-alpha. If the gas at a spot is moving away from us, that
+        glow is shifted slightly toward red; if it is moving toward us, toward
+        blue. The size of the shift gives the speed, so measuring it at every
+        spot gives a map of how the gas is moving.""",
+    "disk": """A spinning disk seen at a tilt has a recognisable pattern: one side
+        moves away from us, the other toward us, and the speeds change smoothly in
+        between. The program finds the disk that best reproduces the measured
+        map, which gives its centre, its tilt and its top orbital speed. With the
+        tilt known, each measured speed can be converted into the true orbital
+        speed at that distance from the centre. Orbital speed against distance is
+        called the rotation curve.""",
+    "halo": """Gravity sets how fast things orbit: the more mass inside an orbit,
+        the faster the orbit. If the stars were all the mass, the orbital speed
+        would rise through the bright part of the disk and then drop off beyond
+        it. If instead the speed stays high far from the centre, something unseen
+        is adding mass there. The program fits both ideas to the rotation curve,
+        stars alone and stars plus a dark-matter halo, and compares how well each
+        one matches.""",
+    "checks": """Finally, the program looks for signs that a fit should not be
+        trusted: a value stuck at the edge of the range it was allowed to take,
+        an uncertainty larger than the value itself, a model that matches the
+        data poorly, or a quite different solution that fits just as well.""",
 }
 
-
-#what a correct version of each figure looks like (one sentence each).
-LOOK_FOR = {
-    "reconstructed_image": """a galaxy centred in the hexagon, brightest in the middle
-        and about as squashed as b/a.""",
-    "halpha_spectrum": """three spikes (H-alpha in the middle, two weaker [N II] lines
-        beside it), each sitting on its dashed line.""",
-    "velocity_map": """one side red and the other blue, with a smooth white band
-        through the centre.""",
-    "rotation_curve": """points rising from 0 and levelling off along the red curve, with
-        no negative speeds.""",
-    "disk_vs_halo": """the blue curve through the points at all radii; red below the
-        outer points means dark matter.""",
+#what each figure shows (printed under it in the terminal, shown with it in the browser).
+CAPTION = {
+    "reconstructed_image": """The galaxy as an ordinary picture, made by adding
+        up all the light MaNGA recorded at each spot.""",
+    "halpha_spectrum": """The light from the spot where the hydrogen glows
+        brightest. In the zoom, the H-alpha spike and its two [N II] neighbours
+        should sit on the dashed lines, which mark where the measured speed says
+        they should be.""",
+    "velocity_map": """Gas on the red side is moving away from us and gas on the
+        blue side toward us: the disk is spinning.""",
+    "rotation_curve": """Each dot is the orbital speed at one spot; the black
+        curve is the best-fitting spinning disk.""",
+    "disk_vs_halo": """Red is the best the stars alone can do; blue is stars plus
+        a dark-matter halo. Where the dots sit above the red curve, the stars do
+        not have enough gravity to hold the gas in orbit.""",
 }
 
-# ========== explanations and figure reviews ==========
+#the two places where a fit can go wrong in a way that is easiest to see by
+#eye. only these are asked about.
+QUESTION = {
+    "rotation_curve": """Does the black curve follow the dots, rising and then
+        levelling off? (Dots below zero or split into two bands mean the disk fit
+        found the wrong centre or tilt.)""",
+    "disk_vs_halo": """Does the blue curve follow the dots at all distances?""",
+}
+
 
 '''
-Print an explanation paragraph, wrapped and indented to fit the terminal.
+Print a paragraph, wrapped and indented to fit the terminal.
 say is the function that shows the text (print by default).
 '''
 def explain(text, say=print):
@@ -562,8 +591,17 @@ def explain(text, say=print):
 
 
 '''
+Print a section heading, underlined, e.g.
+    How the gas is moving
+    ---------------------
+'''
+def heading(title, say=print):
+    say(f"\n{title}\n{'-' * len(title)}")
+
+
+'''
 Put several of a galaxy's saved figures side by side in one image and save it
-in the galaxy's folder as <title>_<plateifu>.png (e.g. checks_8138-9101.png).
+in the galaxy's folder as <title>_<plateifu>.png (e.g. data_8138-9101.png).
 names are the figure names without the galaxy ID, left to right.
 Each panel's width follows its figure's shape, so nothing is stretched.
 Returns the path of the combined image.
@@ -587,16 +625,17 @@ def combine_figures(title, names, plateifu):
 
 
 '''
-Show one combined image (from combine_figures), say what each panel should
-look like, and ask once whether they all look correct.
-Returns a flag string if the answer is no, otherwise None.
-title: "checks" or "results"; names: the panels in it, left to right.
+Open one combined image (from combine_figures) in a window, print what each
+panel shows, and ask the QUESTION for each panel that has one.
+The window stays open while the program continues, so it can still be looked
+at later in the run; all windows are closed after the last question.
+Returns a list of flags, one for each fit the person said looks wrong.
+title: "data" or "fits"; names: the panels in it, left to right.
 '''
 def review_figure(title, names, plateifu):
     path = velocity_map.figure_path(title, plateifu)
 
-    #open the image without stopping the program, so it stays visible
-    #while the question is answered.
+    #open the image without stopping the program.
     image = plt.imread(path)
     fig, ax = plt.subplots(figsize=(14, 14 * image.shape[0] / image.shape[1]))
     ax.imshow(image)
@@ -605,54 +644,75 @@ def review_figure(title, names, plateifu):
     plt.show(block=False)
     plt.pause(0.5)
 
-    #one "look for" line per panel, labelled by its position.
-    positions = {1: [""], 2: ["left", "right"], 3: ["left", "middle", "right"]}[len(names)]
-    print(f"\n   CHECK {path.name}: what each plot should show")
+    #what each panel shows, labelled by its position.
+    positions = {1: [""], 2: ["Left", "Right"], 3: ["Left", "Middle", "Right"]}[len(names)]
+    say = print
+    say(f"\n   (figure window: {path.name})")
     for position, name in zip(positions, names):
         label = f"{position}: " if position else ""
-        explain(label + " ".join(LOOK_FOR[name].split()))
-    while True:
-        answer = input("   Do these look correct? [y/n]: ").strip().lower()
-        if answer in ("y", "yes", "n", "no"):
-            break
-        print("   Please type y or n.")
-    plt.close(fig)
+        explain(label + " ".join(CAPTION[name].split()), say)
 
-    if answer.startswith("y"):
-        return None
-    note = input("   What looks wrong? (press Enter to skip): ").strip()
-    return f"{title} figure looked wrong to the user" + (f": {note}" if note else "")
+    #ask only about the fits.
+    flags = []
+    questions = [name for name in names if name in QUESTION]
+    for name in questions:
+        say("")
+        explain(QUESTION[name], say)
+        while True:
+            answer = input("   [y/n]: ").strip().lower()
+            if answer in ("y", "yes", "n", "no"):
+                break
+            print("   Please type y or n.")
+        if answer.startswith("n"):
+            note = input("   What looks wrong? (press Enter to skip): ").strip()
+            fit_name = {"rotation_curve": "the spinning-disk fit",
+                        "disk_vs_halo": "the dark-matter halo fit"}[name]
+            flags.append(f"{fit_name} looked wrong by eye" + (f": {note}" if note else ""))
+    if questions:
+        plt.close("all")
+    return flags
 
 
 '''
 Combine the figures into one image and review it (helper for run).
-Returns the review's flag string or None.
+Returns a list of flags (empty if nothing was marked wrong).
 '''
 def show_combined(title, names, plateifu, review):
     combine_figures(title, names, plateifu)
-    return review(title, names, plateifu)
+    return review(title, names, plateifu) or []
+
+
+'''
+Describe a reduced chi-squared in words. About 1 means the model matches the
+data as well as the measurement errors allow; much larger means it misses.
+'''
+def fit_quality(chi2_red):
+    if chi2_red < 1.5:
+        return "matches the data well"
+    if chi2_red < 3:
+        return "matches the data reasonably"
+    return "misses the data"
 
 
 '''
 Run every step on one galaxy and return one row for the results file.
-Each step explains what it does. The figures are shown as two combined
-images: "checks" (data quality, after step 4) and "results" (after step 7).
+Each part first explains what is being done, then says what was found, then
+shows its figures: one image of the data (galaxy, spectrum, velocity map) and
+one image of the fits (rotation curve, stars vs. halo), whose two fits are
+checked by eye.
 
 say:    function that shows each message (print by default; the browser
         interface can collect the messages instead).
-review: function(title, names, plateifu) that reviews one combined image and
-        returns a flag string or None (default review_figure asks y/n in the terminal;
-        the browser interface passes one that returns None and reviews the
-        figures on its results page instead).
+review: function(title, names, plateifu) that shows one combined image and
+        returns a list of flags (default review_figure asks in the terminal;
+        the browser interface passes one that returns nothing and asks on its
+        page instead).
 '''
 def run(plateifu, say=print, review=None):
 
     #start the row that will be saved for this galaxy.
     row = {"plateifu": plateifu, "date": date.today().isoformat(),
            "status": "", "flags": "", "notes": ""}
-
-    #CHANGE: each step prints what it is doing and what it found.
-    say(f"\n=== Analyzing {plateifu} ===")
 
     #CHANGE: how figures are reviewed can be chosen; the terminal asks y/n.
     if review is None:
@@ -661,32 +721,33 @@ def run(plateifu, say=print, review=None):
     #flags from the figure reviews and the fit checks; any flag means "needs review".
     review_flags = []
 
-    #read the redshift, stellar mass, and axis ratio from the catalog.
-    say("\n1. Reading catalog values ...")
-    explain(EXPLAIN["catalog"], say)
+    say(f"\n=== Does galaxy {plateifu} need dark matter? ===\n")
+    explain(EXPLAIN["intro"], say)
+
+    # ---------- the galaxy ----------
+
+    heading("The galaxy", say)
+    explain(EXPLAIN["galaxy"], say)
     z, mass_catalog, ba = velocity_map.catalog_values(plateifu)
     row.update(z=z, mass_catalog=mass_catalog, ba=ba,
                inclination_guess=float(np.degrees(np.arccos(ba))))
-    say(f"   redshift z = {z:.4f}, catalog mass = {mass_catalog:.3g} (solar masses / h^2), b/a = {ba:.2f}")
-    say(f"   so the inclination guess is arccos({ba:.2f}) = {np.degrees(np.arccos(ba)):.0f} deg")
+    distance_mly = disk_vs_halo.cosmo.comoving_distance(z).value * 3.262   #Mpc -> million light-years
+    stars = mass_catalog / disk_vs_halo.cosmo.h**2
+    say("")
+    explain(f"""This galaxy is at redshift {z:.3f}, about {distance_mly:,.0f} million
+        light-years away. Its stars add up to about {stars / 1e9:,.0f} billion times
+        the mass of the Sun. It looks {ba:.2f} times as wide as it is long, which means the
+        disk is tilted about {np.degrees(np.arccos(ba)):.0f}° from face-on.""", say)
 
     #CHANGE: download the data cube if it is not already on disk.
-    say("\n2. Getting the data cube ...")
     velocity_map.download_cube(plateifu)
-
-    # ---------- velocity map ----------
-
-    #load the cube and save an image of the galaxy as a check.
-    say("\n3. Loading the cube ...")
-    explain(EXPLAIN["cube"], say)
     flux, ivar, wave = velocity_map.load_cube(plateifu)
-    say(f"   {flux.shape[1]} x {flux.shape[2]} spaxels, {flux.shape[0]} wavelengths "
-          f"({wave[0]:.0f}-{wave[-1]:.0f} Å)")
     velocity_map.plot_reconstructed_image(flux, plateifu)
 
-    #measure the H-alpha velocity in each spaxel, as 2-D maps (NaN where rejected).
-    say("\n4. Measuring the H-alpha velocity in each spaxel ...")
-    explain(EXPLAIN["velocities"], say)
+    # ---------- how the gas is moving ----------
+
+    heading("How the gas is moving", say)
+    explain(EXPLAIN["gas"], say)
     x_map, y_map, v_map, ve_map = velocity_map.measure_velocities(flux, ivar, wave, z)
 
     #keep only spaxels with valid velocities, as 1-D arrays.
@@ -694,60 +755,64 @@ def run(plateifu, say=print, review=None):
     row.update(n_spaxels=len(v), n_spaxels_total=v_map.size)
     if len(v) > 0:
         row.update(v_min=float(np.min(v)), v_max=float(np.max(v)), ve_median=float(np.median(ve)))
-    if len(v) > 0:
-        say(f"   kept {len(v)} of {v_map.size} spaxels (H-alpha S/N >= 5); "
-              f"velocities {np.min(v):.0f} to {np.max(v):.0f} km/s, typical error {np.median(ve):.1f} km/s")
+        say("")
+        explain(f"""The hydrogen glow was bright enough to measure at {len(v)} of the
+            {v_map.size} spots. The gas speeds range from {-np.min(v):.0f} km/s toward
+            us to {np.max(v):.0f} km/s away from us, each measured to about
+            ±{np.median(ve):.0f} km/s.""", say)
 
     #CHANGE: plot the H-alpha spectrum before the skip checks,
     #so it is shown for every galaxy, including ones that are skipped.
     velocity_map.plot_halpha_spectrum(flux, wave, z, v_map, plateifu)
 
-    #CHANGE: a skipped galaxy still gets its data-checks image (without the
-    #velocity map, which needs measured spaxels).
+    #a skipped galaxy still gets its data image (without the velocity map,
+    #which needs measured spaxels).
     data_panels = ["reconstructed_image", "halpha_spectrum"]
 
     #stop if no spaxel has a strong enough H-alpha line to measure,
     #for example a galaxy with little gas or star formation.
-    #CHANGE: recorded as "skipped" instead of failing in the plots below.
     if len(v) == 0:
-        show_combined("checks", data_panels, plateifu, review)
-        say("   no spaxel has a strong enough H-alpha line: galaxy skipped")
+        show_combined("data", data_panels, plateifu, review)
+        say("")
+        explain("""No spot has a strong enough hydrogen glow to measure, so this
+            galaxy has too little gas for this method. It is skipped.""", say)
         row.update(status="skipped", flags="no usable H-alpha spaxels")
         return row
 
     #stop early if the map is not good enough to fit.
     flags = screen_velocity_map(x, y, v, ve)
     if flags:
-        show_combined("checks", data_panels, plateifu, review)
-        say("   skipped: " + "; ".join(flags))
+        show_combined("data", data_panels, plateifu, review)
+        say("")
+        explain("The velocity map is not good enough to fit, so this galaxy is "
+                "skipped: " + "; ".join(flags) + ".", say)
         row.update(status="skipped", flags=";".join(flags))
         return row
 
-    #save the velocity map, and check that the lines in the strongest
-    #H-alpha spaxel sit where its measured velocity predicts.
-    #CHANGE: plotted after the checks, so there is always a spaxel to plot.
     velocity_map.plot_velocity_map(v_map, ve_map, plateifu)
+    review_flags += show_combined("data", data_panels + ["velocity_map"], plateifu, review)
 
-    #CHANGE: one combined image for the data checks instead of three windows.
-    flag = show_combined("checks", data_panels + ["velocity_map"], plateifu, review)
-    if flag:
-        review_flags.append(flag)
+    # ---------- the rotation curve ----------
 
-    # ---------- velocity-field fit ----------
-
-    #fit the disk geometry and extract speeds near the major axis.
-    say("\n5. Fitting a rotating-disk model to the velocity map ...")
-    explain(EXPLAIN["disk_fit"], say)
+    heading("The rotation curve", say)
+    explain(EXPLAIN["disk"], say)
     vf, best_par = base_curve.fit_velocity_field(x, y, v, ve, ba)
-    for name, value in zip(vf.par_name, best_par):
-        say(f"   {name}: {value:.2f}")
-
-    say("\n6. Extracting the rotation curve ...")
-    explain(EXPLAIN["rotation_curve"], say)
+    x0, y0, pa, inc, v_top, h, v_bulk = best_par
     r, v_rot, v_rot_err = base_curve.extract_rotation_curve(vf, best_par)
     row.update(r_min_pix=float(r.min()), r_max_pix=float(r.max()))
-    say(f"   {len(r)} points, radius {r.min():.1f} to {r.max():.1f} pixels")
-    base_curve.plot_rotation_curve(vf, best_par, r, v_rot, v_rot_err, plateifu)
+
+    #CHANGE: distances in kpc (from the redshift), shared by both curve plots.
+    r_kpc, stellar_mass = disk_vs_halo.to_physical_units(r, z, mass_catalog)
+    kpc_per_pixel = r_kpc[0] / r[0]
+    say("")
+    explain(f"""The best-fitting disk is tilted {inc:.0f}° from face-on (the catalog's
+        oval shape suggested {np.degrees(np.arccos(ba)):.0f}°). Its gas speeds up
+        to a top orbital speed of {v_top:.0f} km/s, reached about
+        {2 * h * kpc_per_pixel:.0f} kpc from the centre. That gives
+        {len(r)} orbital-speed measurements from {r_kpc.min():.1f} to
+        {r_kpc.max():.1f} kpc from the centre.""", say)
+    base_curve.plot_rotation_curve(vf, best_par, r, v_rot, v_rot_err, plateifu,
+                                   kpc_per_pixel=kpc_per_pixel)
 
     #save the geometry so it can be compared with the catalog later.
     row.update(dict(zip(vf.par_name, best_par)))
@@ -758,64 +823,64 @@ def run(plateifu, say=print, review=None):
     #stop early if the rotation curve is not good enough to fit.
     flags = screen_rotation_curve(r, v_rot, v_rot_err)
     if flags:
-        #a skipped galaxy still gets its results image (rotation curve only).
-        show_combined("results", ["rotation_curve"], plateifu, review)
-        say("   skipped: " + "; ".join(flags))
+        #a skipped galaxy still gets its fits image (rotation curve only).
+        show_combined("fits", ["rotation_curve"], plateifu, review)
+        say("")
+        explain("The rotation curve is not good enough for the mass models, so "
+                "this galaxy is skipped: " + "; ".join(flags) + ".", say)
         row.update(status="skipped", flags=";".join(flags))
         return row
 
-    # ---------- disk vs disk + halo ----------
+    # ---------- stars alone, or stars plus dark matter ----------
 
-    #convert radii to kpc and the catalog mass to solar masses.
-    r_kpc, stellar_mass = disk_vs_halo.to_physical_units(r, z, mass_catalog)
-
-    #fit both models and plot them.
-    say("\n7. Fitting stellar disk vs. disk + dark-matter halo ...")
-    explain(EXPLAIN["disk_vs_halo"], say)
-    say(f"   radius {r_kpc.min():.1f} to {r_kpc.max():.1f} kpc; stellar mass {stellar_mass:.3g} solar masses")
+    heading("Stars alone, or stars plus dark matter?", say)
+    explain(EXPLAIN["halo"], say)
     fit = disk_vs_halo.fit_models(r_kpc, v_rot, v_rot_err, stellar_mass)
-    say(f"   disk only:   reduced chi-squared {fit['disk_chi2_red']:.1f}")
-    say(f"   disk + halo: reduced chi-squared {fit['halo_chi2_red']:.1f}")
-    say(f"   BIC difference {fit['delta_bic']:.0f} (above 10 strongly prefers disk + halo)")
-    say(f"   halo speed at {fit['r_outer_kpc']:.1f} kpc: {fit['v_halo_outer']:.0f} +/- {fit['v_halo_outer_err']:.0f} km/s")
 
-    #CHANGE: report the core radius as a limit when the data cannot measure it.
+    #CHANGE: the halo's size described in words; a limit when the data cannot pin it down.
     if fit["halo_r_c_limit"] == "lower":
-        say(f"   halo core radius: larger than {fit['r_outer_kpc']:.1f} kpc (the curve is still "
-              "rising at the last point, so the core is bigger than the data reach)")
+        core = (f"The halo's dense central core is larger than {fit['r_outer_kpc']:.0f} kpc: "
+                "the curve is still rising at the last point, so the data do not reach its edge.")
     elif fit["halo_r_c_limit"] == "upper":
-        say(f"   halo core radius: smaller than {fit['r_inner_kpc']:.1f} kpc (the halo is "
-              "already flat at the first point, so the core is smaller than the data resolve)")
+        core = (f"The halo's dense central core is smaller than {fit['r_inner_kpc']:.1f} kpc, "
+                "too small for the data to resolve.")
     else:
-        say(f"   halo core radius: {fit['halo_r_c']:.2f} +/- {fit['halo_r_c_err']:.2f} kpc")
+        core = (f"The halo's dense central core is about {fit['halo_r_c']:.1f} ± "
+                f"{fit['halo_r_c_err']:.1f} kpc across.")
+    say("")
+    explain(f"""Stars alone: the best they can do {fit_quality(fit['disk_chi2_red'])}
+        (reduced chi-squared {fit['disk_chi2_red']:.1f}; about 1 is a good fit).
+        Stars plus a dark-matter halo: {fit_quality(fit['halo_chi2_red'])}
+        (reduced chi-squared {fit['halo_chi2_red']:.1f}). At the last measured
+        point, {fit['r_outer_kpc']:.0f} kpc from the centre, the halo supplies
+        {fit['v_halo_outer']:.0f} ± {fit['v_halo_outer_err']:.0f} km/s of the
+        orbital speed. {core}""", say)
     disk_vs_halo.plot_models(r_kpc, v_rot, v_rot_err, fit, plateifu)
+    review_flags += show_combined("fits", ["rotation_curve", "disk_vs_halo"], plateifu, review)
 
-    #CHANGE: one combined image for the results instead of two windows.
-    flag = show_combined("results", ["rotation_curve", "disk_vs_halo"], plateifu, review)
-    if flag:
-        review_flags.append(flag)
+    # ---------- check the fits ----------
 
-    # ---------- check the fit ----------
-
-    #flag fits that need review by hand.
-    #fit_models returns a dict of numbers for the results row.
-    say("\n8. Checking the fits ...")
+    heading("Can the fits be trusted?", say)
     explain(EXPLAIN["checks"], say)
     flags = review_flags + check_fit(fit)
-    for flag in flags:
-        say(f"   FLAG: {flag}")
-    if not flags:
-        say("   no problems found")
+    say("")
+    if flags:
+        say("   Warning signs found, so this result needs a closer look:")
+        for flag in flags:
+            say(f"   - {flag}")
+    else:
+        say("   No warning signs.")
+
     #the alternative solutions are arrays, not single numbers, so they are
     #left out of the results row (their count is kept).
     fit.pop("similar_solutions")
     row.update(fit)
     row.update(status="needs review" if flags else "ok", flags=";".join(flags))
-    say(f"   status: {row['status']}")
 
     #CHANGE: brief conclusion from the BIC difference, also saved in the row.
     row["conclusion"] = conclusion(fit)
-    say(f"\nConclusion: {row['conclusion']}")
+    heading("Answer", say)
+    explain(row["conclusion"], say)
     return row
 
 
@@ -842,8 +907,11 @@ if __name__ == "__main__":
         row = {"plateifu": plateifu, "date": date.today().isoformat(),
                "status": "error", "flags": "", "notes": repr(err)}
 
-    #show the results, then ask whether to keep them.
-    #CHANGE: the row is saved only if the user chooses to keep it.
-    for key, value in row.items():
-        print(f"  {key}: {value}")
+    #CHANGE: the results were already described in words during the run, so
+    #the row is not printed; only an error is reported.
+    if row["status"] == "error":
+        print(f"\nThe analysis stopped with an error: {row['notes']}")
+
+    #ask whether to keep the results (saved only if kept).
+    plt.close("all")
     ask_keep_or_discard(row)

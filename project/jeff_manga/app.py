@@ -1,18 +1,19 @@
 """
-Browser interface for the MaNGA rotation-curve program.
+Browser version of the MaNGA dark-matter program.
 
-Run from the jeff_manga folder:
+Start it from the jeff_manga folder with:
     streamlit run app.py
-Streamlit opens the app in the browser (usually http://localhost:8501).
+and it opens in the browser (usually at http://localhost:8501).
 
-The analysis itself is main.run, the same code the terminal version uses.
-This file only shows the results: each step's explanation, its key numbers,
-and its figure with a "does this look correct?" question, then the checks
-and a keep/discard choice.
+The science is done by main.run, the same code the terminal version uses.
+This file only lays the results out on a page, in the same order as the
+terminal: the question, then each part (what is being done, what was found,
+then its figures), then the answer with the four key figures side by side,
+and finally the checks and the choice to keep or discard the result.
 """
 
 import matplotlib
-matplotlib.use("Agg")   #figures are saved to files, never opened in windows
+matplotlib.use("Agg")   #figures are only saved to files here, never opened in windows
 
 import os
 
@@ -22,13 +23,14 @@ import streamlit as st
 import main
 import velocity_map
 
-st.set_page_config(page_title="MaNGA rotation curves", layout="wide")
+st.set_page_config(page_title="Does this galaxy need dark matter?", layout="wide")
 
 
 # ========== helpers ==========
 
 '''
-Return the downloaded galaxies with the starter galaxy (main.FIRST_GALAXY) first.
+List the galaxies whose data cubes are already in cubes/, with the starter
+galaxy (main.FIRST_GALAXY) at the top so it is always easy to find.
 '''
 def downloaded_galaxies():
     galaxies = velocity_map.downloaded_galaxies()
@@ -39,66 +41,103 @@ def downloaded_galaxies():
 
 
 '''
-Run the whole analysis on one galaxy and keep the results for this session.
-Figure reviews are not asked during the run; they are answered on the page.
+Run the full analysis on one galaxy (downloading its cube first if needed).
+The text main.run would print is collected instead of printed, and is split
+into its sections ("The galaxy", "How the gas is moving", ...) so each can be
+shown next to its figures. Everything is stored in st.session_state, which
+keeps it while the page redraws after each click.
 '''
 def analyze(plateifu):
-    messages = []
-    with st.spinner(f"Analyzing {plateifu} (a new galaxy first downloads its "
-                    "data cube, about 100-200 MB) ..."):
-        row = main.run(plateifu, say=messages.append, review=lambda *args: None)
-    st.session_state.result = {"plateifu": plateifu, "row": row, "log": messages}
+    lines = []
+    with st.spinner(f"Analyzing {plateifu}. A new galaxy first downloads its "
+                    "data cube (100-200 MB), which can take a minute or two ..."):
+        row = main.run(plateifu, say=lines.append, review=lambda *args: None)
+    st.session_state.result = {"plateifu": plateifu, "row": row,
+                               "sections": split_into_sections(lines)}
     st.session_state.decision = None
 
 
 '''
-Show one figure with what a correct version looks like and a review question.
-Returns a flag string if the user marks it as wrong, otherwise None.
+Turn the lines printed by main.run into {section title: [paragraphs]}.
+A section starts at a heading (a title followed by a line of dashes, made by
+main.heading); each paragraph is turned back into one unwrapped line of text.
 '''
-def figure_with_review(name, plateifu):
+def split_into_sections(lines):
+    sections, title = {}, "intro"
+    for text in lines:
+        parts = text.strip("\n").split("\n")
+        if len(parts) == 2 and set(parts[1]) == {"-"}:
+            title = parts[0]
+            sections[title] = []
+            continue
+        paragraph = " ".join(part.strip() for part in parts).strip()
+        if paragraph and not paragraph.startswith("==="):
+            sections.setdefault(title, []).append(paragraph)
+    return sections
+
+
+'''
+Show one of the galaxy's saved figures, if it exists, with its caption.
+'''
+def figure(name, plateifu, caption=True):
     #build the path directly: figure_path would re-create a deleted folder.
     path = velocity_map.GALAXY_DIR / plateifu / f"{name}_{plateifu}.png"
-    if not path.exists():
-        return None
-    st.image(str(path))
-    st.caption("What a correct plot looks like: " + " ".join(main.LOOK_FOR[name].split()))
-    answer = st.radio("Does this look correct?", ["Not checked", "Yes", "No"],
-                      horizontal=True, key=f"review_{plateifu}_{name}")
+    if path.exists():
+        st.image(str(path))
+        if caption:
+            st.caption(" ".join(main.CAPTION[name].split()))
+
+
+'''
+Ask the question about one fit (main.QUESTION) under its figure.
+Returns a warning to add to the checks if the person answers No, otherwise None.
+'''
+def fit_question(name, plateifu):
+    answer = st.radio(" ".join(main.QUESTION[name].split()), ["Yes", "No"],
+                      index=None, horizontal=True, key=f"question_{plateifu}_{name}")
     if answer == "No":
         note = st.text_input("What looks wrong?", key=f"note_{plateifu}_{name}")
-        return f"{name} looked wrong to the user" + (f": {note}" if note else "")
+        fit_name = {"rotation_curve": "the spinning-disk fit",
+                    "disk_vs_halo": "the dark-matter halo fit"}[name]
+        return f"{fit_name} looked wrong by eye" + (f": {note}" if note else "")
     return None
 
 
 '''
-Show a step's explanation paragraph.
+Show one part of the analysis: the explanation of what is being done
+(main.EXPLAIN), then what was found for this galaxy (the paragraphs main.run
+wrote under the same heading). The figures are added after this.
 '''
-def explanation(key):
-    st.markdown(" ".join(main.EXPLAIN[key].split()))
+def section(title, explain_key, sections):
+    st.header(title)
+    st.markdown(" ".join(main.EXPLAIN[explain_key].split()))
+    #the first paragraph main.run wrote is the same explanation; the rest are findings.
+    for paragraph in sections.get(title, [])[1:]:
+        st.info(paragraph)
 
 
-# ========== sidebar: choose a galaxy ==========
+# ========== sidebar: choosing a galaxy ==========
 
-st.sidebar.title("Galaxy")
+st.sidebar.title("Choose a galaxy")
 
 galaxies = downloaded_galaxies()
 if galaxies:
-    choice = st.sidebar.radio("Downloaded galaxies", galaxies)
-    if st.sidebar.button("Analyze", type="primary", width="stretch"):
+    choice = st.sidebar.radio("Already downloaded", galaxies)
+    if st.sidebar.button("Analyze this galaxy", type="primary", width="stretch"):
         analyze(choice)
 else:
     st.sidebar.write("No galaxies downloaded yet.")
 
 st.sidebar.divider()
-st.sidebar.subheader("New galaxy")
-st.sidebar.caption("The best-ranked blue, tilted disk in the catalog that is not "
-                   "downloaded or finished yet.")
+st.sidebar.subheader("A new galaxy")
+st.sidebar.caption("Picks the best spinning, tilted disk galaxy in the MaNGA "
+                   "catalog that has not been downloaded or saved yet.")
 if st.sidebar.button("Find a new galaxy", width="stretch"):
     st.session_state.candidate = main.pick_galaxy()
 candidate = st.session_state.get("candidate")
 if candidate:
-    st.sidebar.write(f"Candidate: **{candidate}**")
-    if st.sidebar.button("Download and analyze", width="stretch"):
+    st.sidebar.write(f"Best new galaxy: **{candidate}**")
+    if st.sidebar.button("Download and analyze it", width="stretch"):
         analyze(candidate)
         st.session_state.candidate = None
         st.rerun()
@@ -110,12 +149,13 @@ with st.sidebar.expander(f"Delete all galaxies except {main.FIRST_GALAXY}"):
         st.write(f"Only {main.FIRST_GALAXY} is on disk.")
     else:
         total_mb = sum(path.stat().st_size for path in files) / 1e6
-        st.write(f"{len(files)} files ({total_mb:.0f} MB):")
+        st.write(f"These {len(files)} files ({total_mb:.0f} MB) would be deleted:")
         st.code("\n".join(str(path.relative_to(main.HERE)) for path in files))
         sure = st.checkbox("Yes, delete these files")
         if st.button("Delete", disabled=not sure):
             for path in files:
                 path.unlink()
+            main.remove_empty_galaxy_folders()
             st.success(f"Deleted {len(files)} files. {main.FIRST_GALAXY} was kept.")
             st.rerun()
 
@@ -126,130 +166,115 @@ analysis_tab, saved_tab = st.tabs(["Analysis", "Saved results"])
 
 with saved_tab:
     if main.RESULTS_FILE.exists():
-        st.dataframe(pd.read_csv(main.RESULTS_FILE), width="stretch")
+        saved = pd.read_csv(main.RESULTS_FILE)
+        columns = [c for c in ("plateifu", "date", "status", "conclusion", "flags")
+                   if c in saved.columns]
+        st.dataframe(saved[columns], width="stretch", hide_index=True)
     else:
         st.write("No results saved yet.")
 
 with analysis_tab:
     result = st.session_state.get("result")
 
+    #before any galaxy is analyzed: say what the project is about.
     if result is None:
-        st.title("MaNGA rotation curves")
-        st.markdown(
-            "Measure how fast the gas in a galaxy rotates at each radius, then test "
-            "whether the galaxy's stars alone can hold it in orbit or whether it "
-            "needs a dark-matter halo. Choose a galaxy on the left and press "
-            "**Analyze**.")
+        st.title("Does this galaxy need dark matter?")
+        st.markdown(" ".join(main.EXPLAIN["intro"].split()))
+        st.markdown("Choose a galaxy on the left and press **Analyze this galaxy**.")
         st.stop()
 
-    plateifu, row = result["plateifu"], result["row"]
-    user_flags = []
-    st.title(f"Galaxy {plateifu}")
+    plateifu, row, sections = result["plateifu"], result["row"], result["sections"]
+    fitted = "delta_bic" in row
+    st.title(f"Does galaxy {plateifu} need dark matter?")
+    st.markdown(" ".join(main.EXPLAIN["intro"].split()))
 
-    # ---------- 1. catalog ----------
-    st.header("1. Catalog values")
-    explanation("catalog")
-    c = st.columns(4)
-    c[0].metric("Redshift z", f"{row['z']:.4f}")
-    c[1].metric("Stellar mass (M☉)", f"{row['mass_catalog'] / main.disk_vs_halo.cosmo.h**2:.2e}")
-    c[2].metric("Axis ratio b/a", f"{row['ba']:.2f}")
-    c[3].metric("Inclination guess", f"{row['inclination_guess']:.0f}°")
+    # ---------- each part: explanation, findings, then figures ----------
+    by_eye = []
 
-    # ---------- 2. image ----------
-    st.header("2. The galaxy")
-    explanation("cube")
+    section("The galaxy", "galaxy", sections)
+    left, _ = st.columns([1, 1])
+    with left:
+        figure("reconstructed_image", plateifu)
+
+    section("How the gas is moving", "gas", sections)
     left, right = st.columns([3, 2])
     with left:
-        user_flags.append(figure_with_review("reconstructed_image", plateifu))
-
-    # ---------- 3. H-alpha velocities ----------
-    st.header("3. H-alpha velocities")
-    explanation("velocities")
-    c = st.columns(3)
-    c[0].metric("Spaxels with H-alpha", f"{row['n_spaxels']} of {row['n_spaxels_total']}")
-    if "v_min" in row:
-        c[1].metric("Velocity range", f"{row['v_min']:.0f} to {row['v_max']:.0f} km/s")
-        c[2].metric("Typical velocity error", f"{row['ve_median']:.1f} km/s")
-    left, right = st.columns(2)
-    with left:
-        user_flags.append(figure_with_review("halpha_spectrum", plateifu))
+        figure("halpha_spectrum", plateifu)
     with right:
-        user_flags.append(figure_with_review("velocity_map", plateifu))
+        figure("velocity_map", plateifu)
 
-    # ---------- 4-6 only exist if the galaxy was not skipped early ----------
     if "inclination" in row:
-        st.header("4. Rotating-disk model")
-        explanation("disk_fit")
-        c = st.columns(4)
-        c[0].metric("Inclination", f"{row['inclination']:.1f}°")
-        c[1].metric("Position angle", f"{row['PA']:.1f}°")
-        c[2].metric("Rotation speed Vmax", f"{row['Asymptotic rotation']:.0f} km/s")
-        c[3].metric("Bulk velocity", f"{row['Bulk velocity']:.1f} km/s")
-
-        st.header("5. Rotation curve")
-        explanation("rotation_curve")
-        left, right = st.columns([3, 2])
+        section("The rotation curve", "disk", sections)
+        left, _ = st.columns([3, 2])
         with left:
-            user_flags.append(figure_with_review("rotation_curve", plateifu))
+            figure("rotation_curve", plateifu)
+            by_eye.append(fit_question("rotation_curve", plateifu))
 
-    if "delta_bic" in row:
-        st.header("6. Stellar disk vs. disk + dark-matter halo")
-        explanation("disk_vs_halo")
-        c = st.columns(4)
-        c[0].metric("Reduced χ², disk only", f"{row['disk_chi2_red']:.1f}")
-        c[1].metric("Reduced χ², disk + halo", f"{row['halo_chi2_red']:.1f}")
-        c[2].metric("BIC difference", f"{row['delta_bic']:.0f}",
-                    help="Above 10 strongly prefers disk + halo.")
-        c[3].metric(f"Halo speed at {row['r_outer_kpc']:.1f} kpc",
-                    f"{row['v_halo_outer']:.0f} ± {row['v_halo_outer_err']:.0f} km/s")
-        if row["halo_r_c_limit"] == "lower":
-            st.write(f"**Halo core radius:** larger than {row['r_outer_kpc']:.1f} kpc "
-                     "(the curve is still rising at the last point).")
-        elif row["halo_r_c_limit"] == "upper":
-            st.write(f"**Halo core radius:** smaller than {row['r_inner_kpc']:.1f} kpc "
-                     "(the halo is already flat at the first point).")
+    if fitted:
+        section("Stars alone, or stars plus dark matter?", "halo", sections)
+        left, _ = st.columns([3, 2])
+        with left:
+            figure("disk_vs_halo", plateifu)
+            by_eye.append(fit_question("disk_vs_halo", plateifu))
+
+    # ---------- the answer, with the four key figures together ----------
+    st.header("The answer")
+    with st.container(border=True):
+        if fitted:
+            short_answer, _, detail = row["conclusion"].partition(" (")
+            st.subheader(short_answer)
+            st.caption("(" + detail)
+            c = st.columns(3)
+            c[0].metric("Stars alone", main.fit_quality(row["disk_chi2_red"]),
+                        f"reduced chi-squared {row['disk_chi2_red']:.1f}", delta_color="off")
+            c[1].metric("Stars + dark-matter halo", main.fit_quality(row["halo_chi2_red"]),
+                        f"reduced chi-squared {row['halo_chi2_red']:.1f}", delta_color="off")
+            c[2].metric(f"Halo's share of the speed at {row['r_outer_kpc']:.0f} kpc",
+                        f"{row['v_halo_outer']:.0f} km/s",
+                        f"± {row['v_halo_outer_err']:.0f} km/s", delta_color="off")
         else:
-            st.write(f"**Halo core radius:** {row['halo_r_c']:.2f} ± {row['halo_r_c_err']:.2f} kpc")
-        left, right = st.columns([3, 2])
-        with left:
-            user_flags.append(figure_with_review("disk_vs_halo", plateifu))
+            st.subheader("No answer for this galaxy")
+            st.write("The data were not good enough to fit: " +
+                     str(row.get("flags", "")).replace(";", "; ") + ".")
 
-    # ---------- 7. checks and decision ----------
-    st.header("7. Checks")
-    explanation("checks")
-    auto_flags = [flag for flag in str(row.get("flags", "")).split(";") if flag]
-    user_flags = [flag for flag in user_flags if flag]
-    all_flags = auto_flags + user_flags
-    for flag in all_flags:
-        st.warning(flag)
+        #the four figures that tell the story, side by side.
+        story = [("reconstructed_image", "The galaxy"),
+                 ("velocity_map", "Its gas spins (red away, blue toward us)"),
+                 ("rotation_curve", "Orbital speed at each distance"),
+                 ("disk_vs_halo", "Stars alone (red) vs. stars + halo (blue)")]
+        for column, (name, label) in zip(st.columns(4), story):
+            with column:
+                st.markdown(f"**{label}**")
+                figure(name, plateifu, caption=False)
 
+    # ---------- can the fits be trusted? ----------
+    st.header("Can the fits be trusted?")
+    st.markdown(" ".join(main.EXPLAIN["checks"].split()))
+    automatic = [flag for flag in str(row.get("flags", "")).split(";") if flag and flag != "nan"]
+    warnings = automatic + [flag for flag in by_eye if flag]
     if row["status"] == "skipped":
         status = "skipped"
-        st.error("Skipped: this galaxy's data are not good enough to fit.")
+        st.error("Skipped: the data were not good enough to fit.")
+    elif warnings:
+        status = "needs review"
+        st.warning("Warning signs found, so this result needs a closer look:\n\n" +
+                   "\n".join(f"- {flag}" for flag in warnings))
     else:
-        #the one-sentence, data-based conclusion from main.conclusion.
-        st.subheader("Conclusion")
-        st.markdown(f"**{row['conclusion']}**")
-        status = "needs review" if all_flags else "ok"
-        if status == "ok":
-            st.success("No problems found. Status: ok")
-        else:
-            st.info("Status: needs review")
+        status = "ok"
+        st.success("No warning signs.")
 
-    unchecked = [key for key in st.session_state
-                 if key.startswith(f"review_{plateifu}_") and st.session_state[key] == "Not checked"]
-    if unchecked:
-        st.caption(f"{len(unchecked)} figure(s) not checked yet.")
-
-    st.subheader("Keep or discard")
+    # ---------- keep or discard ----------
+    st.header("Keep this result?")
     decision = st.session_state.get("decision")
     if decision:
         st.success(decision)
     else:
+        st.write("Keeping it adds it to the saved results, and this galaxy will not "
+                 "be offered as a new galaxy again. Discarding deletes its figures; "
+                 "its data cube is kept so it can be run again.")
         keep_col, discard_col, _ = st.columns([1, 1, 4])
         if keep_col.button("Keep", type="primary", width="stretch"):
-            saved = dict(row, status=status, flags=";".join(all_flags))
-            main.save_result(saved)
+            main.save_result(dict(row, status=status, flags=";".join(warnings)))
             st.session_state.decision = (
                 f"Kept: saved to {os.path.relpath(main.RESULTS_FILE, main.HERE)}.")
             st.rerun()
