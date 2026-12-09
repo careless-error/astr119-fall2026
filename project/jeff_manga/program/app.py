@@ -32,11 +32,15 @@ st.set_page_config(page_title="Does this galaxy need dark matter?", layout="wide
 
 # ========== helpers ==========
 
-'''
-List the galaxies whose data cubes are already in cubes/, with the starter
-galaxy (main.FIRST_GALAXY) at the top so it is always easy to find.
-'''
+#each function's explanation is inside it (first lines), not above it: Streamlit
+#shows any text standing on its own line in this file on the page.
+
 def downloaded_galaxies():
+    '''
+    Make the list of galaxies shown in the sidebar.
+    Returns the IDs (plate-IFU, e.g. "8138-9101") of the galaxies whose data cubes
+    are in cubes/, with the starter galaxy 8138-9101 first.
+    '''
     galaxies = velocity_map.downloaded_galaxies()
     if main.FIRST_GALAXY in galaxies:
         galaxies.remove(main.FIRST_GALAXY)
@@ -44,13 +48,14 @@ def downloaded_galaxies():
     return galaxies
 
 
-'''
-Run the full analysis on one galaxy (downloading its cube first if needed).
-main.run keeps what it found in each part in row["findings"], so the printed
-messages are not needed here. Everything is stored in st.session_state, which
-keeps it while the page redraws after each click.
-'''
 def analyze(plateifu):
+    '''
+    Analyze one galaxy and store the results for the page to show.
+    Input: plateifu, the galaxy's ID (e.g. "8138-9101"). Its data cube is
+    downloaded first if it is not in cubes/.
+    Returns nothing: the results are stored in st.session_state, Streamlit's
+    memory, which keeps them when the page reloads after each click.
+    '''
     with st.spinner(f"Analyzing {plateifu}. A new galaxy first downloads its "
                     "data cube (100-200 MB), which can take a minute or two ..."):
         row = main.run(plateifu, say=lambda *args: None, review=lambda *args: None)
@@ -58,10 +63,13 @@ def analyze(plateifu):
     st.session_state.decision = None
 
 
-'''
-Show one of the galaxy's saved figures, if it exists, with its caption.
-'''
 def figure(name, plateifu, caption=True):
+    '''
+    Show one of the galaxy's figures on the page.
+    Inputs: name, which figure (e.g. "velocity_map"); plateifu, the galaxy's ID;
+    caption, whether to show the figure's explanation under it.
+    Returns nothing. Shows nothing if the figure file does not exist.
+    '''
     #build the path directly: figure_path would re-create a deleted folder.
     path = velocity_map.GALAXY_DIR / plateifu / f"{name}_{plateifu}.png"
     if path.exists():
@@ -70,11 +78,13 @@ def figure(name, plateifu, caption=True):
             st.caption(main.to_markdown(main.CAPTION[name]))
 
 
-'''
-Ask the question about one fit (main.QUESTION) under its figure.
-Returns a warning to add to the checks if the person answers No, otherwise None.
-'''
 def fit_question(name, plateifu):
+    '''
+    Ask whether a fit looks right, with Yes / No buttons under its figure.
+    Inputs: name, which fit ("rotation_curve" or "disk_vs_halo"); plateifu, the
+    galaxy's ID.
+    Returns a warning (text) if the answer is No, otherwise None.
+    '''
     answer = st.radio(" ".join(main.QUESTION[name].split()), ["Yes", "No"],
                       index=None, horizontal=True, key=f"question_{plateifu}_{name}")
     if answer == "No":
@@ -85,12 +95,14 @@ def fit_question(name, plateifu):
     return None
 
 
-'''
-Show one part of the analysis: the explanation of what is being done
-(main.EXPLAIN), then what was found for this galaxy (row["findings"], written
-by main.run under the same title). The figures are added after this.
-'''
 def section(title, explain_key, row):
+    '''
+    Show one part of the analysis: a heading, the explanation of that step, and a
+    box with what was found for this galaxy.
+    Inputs: title, the heading; explain_key, which explanation to use (from
+    main.EXPLAIN); row, this galaxy's results from main.run.
+    Returns nothing.
+    '''
     st.header(title)
     st.markdown(main.to_markdown(main.EXPLAIN[explain_key]))
     text = row.get("findings", {}).get(title)
