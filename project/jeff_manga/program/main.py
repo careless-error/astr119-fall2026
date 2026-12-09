@@ -254,7 +254,10 @@ MIN_ROTATION_TO_NOISE = 5  #rotation amplitude must be 5x the spaxel noise
 MIN_CURVE_POINTS = 30      #fewest rotation-curve points worth fitting
 MIN_CURVE_RADIUS = 10      #pixels (5 arcsec): the curve must reach at least this far
 MAX_RELATIVE_ERROR = 1.0   #a parameter whose error is larger than its value is undetermined
-CHI2_RED_LOW, CHI2_RED_HIGH = 0.2, 3.0   #acceptable reduced chi-squared range
+#CHANGE: only an upper limit. a very small reduced chi-squared only means the
+#error bars are generous (the 10 km/s floor is much larger than the measurement
+#error in galaxies with precise speeds), not that the model is wrong.
+CHI2_RED_HIGH = 3.0   #above this, the curve misses by more than the error bars allow
 
 
 '''
@@ -519,18 +522,11 @@ def check_fit(fit):
             flags.append(f"{PLAIN_NAMES[key]} is not pinned down by the data: its "
                          f"uncertainty ({err:.2g}) is larger than its value ({value:.3g})")
 
-    #3. reduced chi-squared far from 1: the model does not describe the data
-    #(too high), or the errors are much larger than the scatter (too low).
-    chi2_red = fit["halo_chi2_red"]
-    if not CHI2_RED_LOW <= chi2_red <= CHI2_RED_HIGH:
-        #CHANGE: in plain words, one for each side of the range.
-        if chi2_red < CHI2_RED_LOW:
-            flags.append("the stars-plus-halo curve fits the dots much more closely "
-                         "than their error bars suggest, so the error bars are "
-                         "probably too large")
-        else:
-            flags.append("the stars-plus-halo curve misses the dots by more than "
-                         "their error bars allow")
+    #3. reduced chi-squared too high: the model misses the data by more than
+    #the error bars allow (a backup to the by-eye question).
+    if fit["halo_chi2_red"] > CHI2_RED_HIGH:
+        flags.append("the stars-plus-halo curve misses the dots by more than "
+                     "their error bars allow")
 
     #4. a different disk + halo solution fits about as well, so the best-fit
     #parameters are not unique. fit_models decides which solutions count
