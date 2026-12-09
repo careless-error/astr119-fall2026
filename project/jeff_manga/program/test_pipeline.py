@@ -89,10 +89,16 @@ def run_reference_check():
     print("Reference check passed." if failed == 0 and row["status"] == "ok"
           else f"Reference check FAILED: {failed} value(s) differ from the known answer.")
 
-    #the check's figures are not a result: delete them, unless this galaxy's
-    #result was kept (then its figures belong with it).
+    #the check's figures are not a result: delete them. if this galaxy's result
+    #was kept, its folder keeps only result.csv and its summary image.
+    #CHANGE: a kept galaxy's folder no longer collects the check's figures.
     if REFERENCE_GALAXY not in main.load_done():
         main.delete_figures(REFERENCE_GALAXY)
+    else:
+        folder = main.velocity_map.GALAXY_DIR / REFERENCE_GALAXY
+        for path in folder.glob("*.png"):
+            if not path.name.startswith("summary_"):
+                path.unlink()
 
 
 '''

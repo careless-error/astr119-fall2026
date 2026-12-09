@@ -83,33 +83,44 @@ def figure(name, plateifu, caption=True):
             st.caption(main.to_markdown(main.CAPTION[name]))
 
 
-def fit_question(name, plateifu):
+def fit_question(plateifu):
     '''
-    Ask whether a fit looks right, with Yes / No buttons under its figure.
-    Inputs: name, which fit ("rotation_curve" or "disk_vs_halo"); plateifu, the
-    galaxy's ID.
-    Returns a warning (text) if the answer is No, otherwise None.
+    Ask once whether both fits look right (main.FIT_QUESTION), with Yes / No
+    buttons under the second fit plot.
+    Input: plateifu, the galaxy's ID.
+    Returns (answered, warning): answered is False until Yes or No is chosen;
+    warning is text if the answer is No, otherwise None.
     '''
-    answer = st.radio(" ".join(main.QUESTION[name].split()), ["Yes", "No"],
-                      index=None, horizontal=True, key=f"question_{plateifu}_{name}")
+    answer = st.radio(" ".join(main.FIT_QUESTION.split()), ["Yes", "No"],
+                      index=None, horizontal=True, key=f"question_{plateifu}")
     if answer == "No":
-        note = st.text_input("What looks wrong?", key=f"note_{plateifu}_{name}")
-        fit_name = {"rotation_curve": "the spinning-disk fit",
-                    "disk_vs_halo": "the dark-matter halo fit"}[name]
-        return f"{fit_name} looked wrong by eye" + (f": {note}" if note else "")
-    return None
+        note = st.text_input("What looks wrong?", key=f"note_{plateifu}")
+        return True, "the fits looked wrong by eye" + (f": {note}" if note else "")
+    return answer is not None, None
 
 
-def section(title, explain_key, row):
+def section(title, explain_key, row, findings=True):
     '''
-    Show one part of the analysis: a heading, the explanation of that step, and a
-    box with what was found for this galaxy.
+    Show one part of the analysis: a heading, the explanation of that step, and
+    (unless findings is False) a box with what was found for this galaxy.
     Inputs: title, the heading; explain_key, which explanation to use (from
-    main.EXPLAIN); row, this galaxy's results from main.run.
+    main.EXPLAIN); row, this galaxy's results from main.run; findings, whether
+    to show the box here (False when it must come after a question).
     Returns nothing.
     '''
     st.header(title)
     st.markdown(main.to_markdown(main.EXPLAIN[explain_key]))
+    if findings:
+        show_findings(title, row)
+
+
+def show_findings(title, row):
+    '''
+    Show the box with what was found for this galaxy in one part of the analysis.
+    Inputs: title, the part's heading (main.run stores the findings under it);
+    row, this galaxy's results from main.run.
+    Returns nothing.
+    '''
     text = row.get("findings", {}).get(title)
     if text:
         st.info("**For this galaxy:**\n\n" + main.to_markdown(text))
@@ -167,7 +178,10 @@ analysis_tab, saved_tab = st.tabs(["Analysis", "Saved results"])
 with saved_tab:
     if main.RESULTS_FILE.exists():
         saved = pd.read_csv(main.RESULTS_FILE)
-        columns = [c for c in ("plateifu", "date", "status", "conclusion", "flags")
+        #CHANGE: the largest average miss of each fitted curve (km/s), to compare
+        #galaxies the models describe well with ones needing a better model.
+        columns = [c for c in ("plateifu", "date", "status", "conclusion",
+                               "rotation_fit_miss", "halo_fit_miss", "flags")
                    if c in saved.columns]
         st.dataframe(saved[columns], width="stretch", hide_index=True)
     else:
@@ -208,14 +222,22 @@ with analysis_tab:
         left, _ = st.columns([3, 2])
         with left:
             figure("rotation_curve", plateifu)
-            by_eye.append(fit_question("rotation_curve", plateifu))
 
+    #CHANGE: one question about both fits, then what the fits show.
     if fitted:
-        section("Stars alone, or stars plus dark matter?", "halo", row)
+        section("Stars alone, or stars plus dark matter?", "halo", row, findings=False)
         left, _ = st.columns([3, 2])
         with left:
             figure("disk_vs_halo", plateifu)
-            by_eye.append(fit_question("disk_vs_halo", plateifu))
+            answered, warning = fit_question(plateifu)
+            by_eye.append(warning)
+
+        #CHANGE: nothing about how good the fits are is shown until the question
+        #is answered (the rest of the page waits for it).
+        if not answered:
+            st.info("Answer the question above to see what the fits show and the answer.")
+            st.stop()
+        show_findings("Stars alone, or stars plus dark matter?", row)
 
     #CHANGE: the warning signs (automatic checks plus the by-eye answers) are
     #collected before the answer, because the answer depends on them.
@@ -229,7 +251,9 @@ with analysis_tab:
     with st.container(border=True):
         if fitted:
             st.subheader(row["conclusion"])
-            st.markdown(main.to_markdown(main.how_decided(row)))
+            #how the BIC decides is only explained when the answer rests on it.
+            if not warnings:
+                st.markdown(main.to_markdown(main.how_decided(row)))
             c = st.columns(3)
             #CHANGE: reduced chi-squared, with what a good value is.
             c[0].metric("Stars alone", main.fit_quality(row["disk_chi2_red"]),
