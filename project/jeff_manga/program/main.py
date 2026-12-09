@@ -441,11 +441,32 @@ def halo_does_not_fit(row):
                          row['halo_fit_miss_from_kpc'], row['halo_fit_miss_to_kpc'])}
         - {describe_miss("Stars-only curve", row['stars_fit_miss'],
                          row['stars_fit_miss_from_kpc'], row['stars_fit_miss_to_kpc'])}
-        - Fitted halo: central density {row['halo_rho0']:.2g} ± {row['halo_rho0_err']:.1g}
-          Suns per cubic parsec, core radius {row['halo_r_c']:.2g} ±
-          {row['halo_r_c_err']:.1g} kpc.
+        - Fitted halo: {halo_numbers(row)}
         """
     return row
+
+
+'''
+Describe the fitted halo's central density and core radius in words, for
+halo_does_not_fit. When the core is larger than the measured region (or
+smaller than the innermost point), only that limit is known, so the limit is
+given instead of a meaningless uncertainty.
+Input: row, with the halo values from disk_vs_halo.fit_models.
+Returns the description (text).
+'''
+def halo_numbers(row):
+    density = (f"central density {row['halo_rho0']:.2g} ± {row['halo_rho0_err']:.1g} "
+               "Suns per cubic parsec")
+    limit = row["halo_r_c_limit"]
+    #CHANGE: a core radius outside the measured region is given as a limit.
+    if limit == "lower":
+        return (f"{density}; its core is larger than the measured region "
+                f"(over {row['r_outer_kpc']:.0f} kpc), so its exact size is unknown.")
+    if limit == "upper":
+        return (f"the core is smaller than the innermost point (under "
+                f"{row['r_inner_kpc']:.1f} kpc), so only the halo's overall strength "
+                "is measured.")
+    return (f"{density}, core radius {row['halo_r_c']:.2g} ± {row['halo_r_c_err']:.1g} kpc.")
 
 
 '''
@@ -514,36 +535,37 @@ def check_fit(fit):
     for key, (low, high), i in params:
         if key in skip:
             continue
-        value, err = fit[key], fit[key + "_err"]
+        value = fit[key]
+
+        #CHANGE: the lowest halo density means no halo, a valid result (the data
+        #do not support a halo), so it is not a failed fit.
+        if key == "halo_rho0" and at_limit(value, low[i], np.inf):
+            continue
 
         #1. parameter stuck at a fit limit.
         if at_limit(value, low[i], high[i]):
             flags.append(f"{PLAIN_NAMES[key]} ended at the edge of its allowed range "
                          f"({value:.3g}), so the fit may not have found a real answer")
 
-        #2. error larger than the value: the data do not determine it.
-        if err > MAX_RELATIVE_ERROR * abs(value):
-            flags.append(f"{PLAIN_NAMES[key]} is not pinned down by the data: its "
-                         f"uncertainty ({err:.2g}) is larger than its value ({value:.3g})")
+    #CHANGE: removed two checks that flagged good fits: "uncertainty larger
+    #than the value" for each fitted number, and "different sets of halo numbers
+    #fit about as well". the halo's density, core size and the stars' size trade
+    #off against each other (different sets give the same curve), so they are
+    #often loosely determined even when the curve follows the dots. what the
+    #answer depends on is the halo's speed, checked in 3 below.
 
-    #3. reduced chi-squared too high: the model misses the data by more than
+    #2. reduced chi-squared too high: the model misses the data by more than
     #the error bars allow (a backup to the by-eye question).
     if fit["halo_chi2_red"] > CHI2_RED_HIGH:
         flags.append("the stars-plus-halo curve misses the dots by more than "
                      "their error bars allow")
 
-    #4. a different disk + halo solution fits about as well, so the best-fit
-    #parameters are not unique. fit_models decides which solutions count
-    #(rule: disk_vs_halo.SIMILAR_SOLUTIONS); they are drawn dashed on the plot.
-    n = fit["n_similar_solutions"]
-    if n > 0:
-        flags.append(f"{n} quite different set(s) of halo numbers fit the data about "
-                     "as well (drawn on the plot), so the halo's density and core size "
-                     "are not uniquely determined")
-
-    #5. the halo speed at the last radius must be measured, whatever r_c is:
+    #3. the halo speed at the last radius must be measured, whatever r_c is:
     #it is what shows whether a halo is needed.
-    if fit["v_halo_outer_err"] > MAX_RELATIVE_ERROR * fit["v_halo_outer"]:
+    #CHANGE: only when the data favour a halo (BIC difference above 2): with no
+    #halo needed, its speed is near zero and its uncertainty larger, as expected.
+    if (fit["delta_bic"] > 2 and
+            fit["v_halo_outer_err"] > MAX_RELATIVE_ERROR * fit["v_halo_outer"]):
         flags.append(f"the halo's speed at the last measured point is not pinned down "
                      f"by the data: {fit['v_halo_outer']:.0f} ± "
                      f"{fit['v_halo_outer_err']:.0f} km/s")
@@ -692,19 +714,16 @@ def delete_other_galaxies():
 #what each part of a run is about, explained before its results are shown.
 EXPLAIN = {
     "intro": """
-        Does a galaxy need dark matter? This program measures how fast the gas in
-        a MaNGA galaxy orbits at each distance from the centre, and tests whether
+        This program measures how fast the gas in a MaNGA galaxy orbits at each distance from the centre, and tests whether
         the gravity of the galaxy's stars alone can explain those speeds. If the
         gas orbits faster than the stars can account for, that is evidence that
         something unseen is adding gravity. A dark-matter halo, a large cloud of invisible mass
         surrounding the galaxy, is one plausible explanation, so the program also
         tests whether stars plus a halo match the measured speeds.
 
-        Not every galaxy fits these simple models. When the fitted curves do not
-        follow the measured speeds, the result can still be kept: it is saved
-        marked as not matching, together with where and by how much the curves
-        miss, so these galaxies can be analyzed further and used to build a
-        better model.
+        Not every galaxy fits these simple models. Those that do not can still be
+        kept: they are saved as not matching, with the details needed to study
+        them later and improve the method.
         """,
     "galaxy": """
         The catalog gives the galaxy's distance (from its redshift), the total
@@ -729,16 +748,18 @@ EXPLAIN = {
         If the stars were the only mass, the orbital speed would drop off past the
         bright inner disk, because there is little extra mass farther out. If the
         speed stays high instead, that points to unseen mass farther out. We fit two models to
-        the rotation curve, stars alone (their mass fixed by the catalog) and
-        stars plus a dark-matter halo, and see which matches.
+        the rotation curve, stars alone and stars plus a dark-matter halo, and see
+        which matches.
 
         The stars are modelled as a thin exponential disk: a flat disk whose
         density fades exponentially with distance from the centre. The dark
         matter is modelled as a pseudo-isothermal halo: a sphere with a nearly
         constant density in its centre (the core) that falls off as one over
-        distance squared farther out: rho(r) = rho0 / (1 + (r / r_c)^2), where r
-        is the distance from the centre, rho0 is the central density, and r_c is
-        the core radius. The fit adjusts rho0 and r_c.
+        distance squared farther out. Its density is rho(r) = rho0 / (1 + (r /
+        r_c)^2), where r is the distance from the centre, rho0 is the central
+        density, and r_c is the core radius. The stars' mass is fixed by the
+        catalog; the fit adjusts the size of the stars' disk, and for the halo
+        also rho0 and r_c.
         """,
 }
 
@@ -950,7 +971,7 @@ def review_figure(title, names, plateifu):
 
     #what each panel shows, labelled by its position, with a blank line between.
     positions = {1: [""], 2: ["Left", "Right"], 3: ["Left", "Middle", "Right"]}[len(names)]
-    print(f"\n   Figure window ({path.name}):")
+    print("\n   In the figure window:")
     for position, name in zip(positions, names):
         print(f"\n   {position}" if position else "")
         explain(CAPTION[name])
@@ -1104,9 +1125,8 @@ def run(plateifu, say=print, review=None):
     found("The rotation curve", f"""
         The fit finds the disk tilted {inc:.0f}° (the catalog's estimate from the
         galaxy's oval shape was {row['inclination_guess']:.0f}°), with gas orbiting
-        at up to {v_top:.0f} km/s.
-        That gives {len(r)} speed measurements out to {r_kpc.max():.0f} kpc from the
-        centre.
+        at up to {v_top:.0f} km/s. The rotation curve has {len(r)} points, reaching
+        {r_kpc.max():.0f} kpc from the centre.
         """)
     base_curve.plot_rotation_curve(vf, best_par, r, v_rot, v_rot_err, plateifu,
                                    kpc_per_pixel=kpc_per_pixel)
@@ -1154,10 +1174,12 @@ def run(plateifu, say=print, review=None):
     fit = disk_vs_halo.fit_models(r_kpc, v_rot, v_rot_err, stellar_mass)
     disk_vs_halo.plot_models(r_kpc, v_rot, v_rot_err, fit, plateifu)
 
-    #the speed the stars would give at the last point (the stars' part of the
-    #halo model), compared with the measured speeds there.
+    #the speed the stars alone would give at the last point, compared with the
+    #measured speeds there.
+    #CHANGE: from the stars-only fit (the red curve), so the number matches the
+    #plot (it used the stars' part of the halo model, the dotted line).
     r_last = np.array([fit["r_outer_kpc"]])
-    v_stars_last = disk_vs_halo.v_disk(r_last, fit["halo_R_d"], fit["stellar_mass"])[0]
+    v_stars_last = disk_vs_halo.v_disk(r_last, fit["disk_R_d"], fit["stellar_mass"])[0]
 
     #CHANGE: the measured speed near the edge is the average of the outermost
     #10% of the points (it used to be the halo model's speed, worded as measured).
