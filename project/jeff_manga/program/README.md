@@ -6,8 +6,8 @@ explain those speeds, or whether adding a dark-matter halo fits much better.
 
 It comes in two versions that do the same analysis:
 
-- **Terminal version** (`main.py`): runs in the terminal and shows the figures in windows.
-- **Browser version** (`app.py`): runs as a web page in your browser, using Streamlit.
+- **Terminal version** (`manga_analysis.py`): runs in the terminal and shows the figures in windows.
+- **Browser version** (`manga_app.py`): runs as a web page in your browser, using Streamlit.
 
 ## 1. Install Python and the packages (once)
 
@@ -35,7 +35,7 @@ and starlette 1.x makes the browser version show a blank page.
 ## 2. Get the galaxy catalog (once)
 
 The program picks galaxies from the MaNGA catalog file `drpall-v3_1_1.fits`
-(about 72 MB). It must be in the `catalog/` folder next to `main.py`:
+(about 72 MB). It must be in the `catalog/` folder next to `manga_analysis.py`:
 
 ```
 program/catalog/drpall-v3_1_1.fits
@@ -58,17 +58,17 @@ cd path/to/program
 **Terminal version**
 
 ```
-python main.py
+python manga_analysis.py
 ```
 
 - Choose a galaxy from the menu, or type `n` to find and download a new one.
-- To run one galaxy directly: `python main.py 8138-9101`
+- To run one galaxy directly: `python manga_analysis.py 8138-9101`
 - After each galaxy you can keep or discard the results, then analyze another.
 
 **Browser version**
 
 ```
-streamlit run app.py
+streamlit run manga_app.py
 ```
 
 - It opens in your browser. If it does not, go to http://localhost:8501
@@ -99,8 +99,8 @@ downloaded cube except 8138-9101.
 
 ## Files
 
-- `main.py`: the program, terminal version
-- `app.py`: the browser version
+- `manga_analysis.py`: the program, terminal version
+- `manga_app.py`: the browser version
 - `velocity_map.py`: download the data and measure the gas speeds
 - `base_curve.py`: fit a spinning disk and get the rotation curve
 - `disk_vs_halo.py`: fit stars alone vs. stars plus a dark-matter halo

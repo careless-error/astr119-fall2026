@@ -8,15 +8,15 @@ galaxy, is one plausible explanation, so the program also tests whether stars
 plus a halo match the measured speeds.
 
 Run it (from any folder):
-    python main.py             #choose a galaxy from a menu
-    python main.py 8138-9101   #run one galaxy directly
+    python manga_analysis.py             #choose a galaxy from a menu
+    python manga_analysis.py 8138-9101   #run one galaxy directly
 or in the browser:
-    streamlit run app.py
+    streamlit run manga_app.py
 
 Everything the program needs is in this folder, so the folder can be moved
 or copied anywhere:
-    main.py           the analysis in order, explanations, checks, results file
-    app.py            the browser page (uses main.run)
+    manga_analysis.py the analysis in order, explanations, checks, results file
+    manga_app.py      the browser page (uses manga_analysis.run)
     velocity_map.py   load a data cube, measure the H-alpha gas velocities
     base_curve.py     fit a spinning disk, extract the rotation curve
     disk_vs_halo.py   fit stars alone and stars + dark-matter halo
@@ -403,7 +403,7 @@ Mark a galaxy whose rotation curve does not fit (the first question answered
 there is no dark-matter answer. What helps find the cause is described: the
 fitted tilt next to the catalog's, the fitted centre and direction, and where
 the curve misses.
-Input: row, the results up to the rotation curve (main.run keeps them in
+Input: row, the results up to the rotation curve (manga_analysis.run keeps them in
 row["after_rotation"]).
 Returns a copy of row with its status, conclusion and findings["What may be
 wrong"] set.
@@ -430,7 +430,7 @@ Mark a galaxy whose stars-plus-halo model does not follow the rotation curve
 (the second question answered "no"). There is no dark-matter answer; the
 galaxy is a case for building a better mass model. Where each model misses,
 and the fitted halo numbers, are described.
-Input: row, the full results of main.run.
+Input: row, the full results of manga_analysis.run.
 Returns a copy of row with its status, conclusion and findings["What may be
 wrong"] set.
 '''

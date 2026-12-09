@@ -27,7 +27,7 @@ G = 4.30091e-6
 
 #fit limits: (lower, upper) for [R_d] in the disk-only fit and for
 #[R_d (kpc), rho0 (solar masses/pc^3), r_c (kpc)] in the disk + halo fit.
-#main.check_fit flags a fit that ends on one of these limits.
+#manga_analysis.check_fit flags a fit that ends on one of these limits.
 DISK_BOUNDS = ([0.05], [100])
 HALO_BOUNDS = ([0.05, 1e-10, 0.05], [100, 100, 100])
 
@@ -287,7 +287,7 @@ def fit_models(r_kpc, v_rot, v_rot_err, stellar_mass):
         "halo_chi2_alt": chi_halo_alt,
         "n_similar_solutions": len(similar),
         #parameter arrays [R_d, rho0, r_c] of those solutions, for the plot.
-        #not a plain number, so main.run removes it before saving the results row.
+        #not a plain number, so manga_analysis.run removes it before saving the results row.
         "similar_solutions": similar,
         #speeds at the outermost radius (km/s)
         "v_disk_only_outer": float(v_disk(r_outer, disk_par[0], stellar_mass)),

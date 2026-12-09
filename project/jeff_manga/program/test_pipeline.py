@@ -18,7 +18,7 @@ sys.dont_write_bytecode = True
 
 import matplotlib.pyplot as plt
 
-import main
+import manga_analysis
 import velocity_map
 
 
@@ -70,12 +70,12 @@ def run_reference_check():
     print(f"\n===== Reference check: {REFERENCE_GALAXY} =====")
 
     #skip the y/n figure questions for this check (they are part of the main run).
-    review = main.review_figure
-    main.review_figure = lambda *args, **kwargs: None
+    review = manga_analysis.review_figure
+    manga_analysis.review_figure = lambda *args, **kwargs: None
     try:
-        row = main.run(REFERENCE_GALAXY)
+        row = manga_analysis.run(REFERENCE_GALAXY)
     finally:
-        main.review_figure = review
+        manga_analysis.review_figure = review
 
     #compare each value with the reference.
     print(f"\n{'quantity':14s} {'reference':>10s} {'automated':>10s} {'difference':>11s}")
@@ -92,10 +92,10 @@ def run_reference_check():
     #the check's figures are not a result: delete them. if this galaxy's result
     #was kept, its folder keeps only result.csv and its summary image.
     #CHANGE: a kept galaxy's folder no longer collects the check's figures.
-    if REFERENCE_GALAXY not in main.load_done():
-        main.delete_figures(REFERENCE_GALAXY)
+    if REFERENCE_GALAXY not in manga_analysis.load_done():
+        manga_analysis.delete_figures(REFERENCE_GALAXY)
     else:
-        folder = main.velocity_map.GALAXY_DIR / REFERENCE_GALAXY
+        folder = manga_analysis.velocity_map.GALAXY_DIR / REFERENCE_GALAXY
         for path in folder.glob("*.png"):
             if not path.name.startswith("summary_"):
                 path.unlink()
@@ -107,15 +107,15 @@ Stages 1 and 2: choose a galaxy (downloaded or new), then run the pipeline.
 def run_select_download_analyze():
 
     # ---------- 1. choose ----------
-    plateifu = main.choose_galaxy()
+    plateifu = manga_analysis.choose_galaxy()
     if plateifu is None:
         print("No new galaxies left in the catalog.")
         return
     print(f"Selected: {plateifu}")
 
     # ---------- 2. download (if new) and analyze ----------
-    #main.run downloads the cube first if it is not in cubes/, then runs every step.
-    row = main.run(plateifu)
+    #manga_analysis.run downloads the cube first if it is not in cubes/, then runs every step.
+    row = manga_analysis.run(plateifu)
     print(f"Cube used: {velocity_map.cube_file(plateifu)}")
 
     # ---------- 3. results ----------
@@ -127,8 +127,8 @@ def run_select_download_analyze():
     # show_galaxy_figures(plateifu)
 
     # ---------- 4. keep or discard ----------
-    #ask whether to keep (save to main.RESULTS_FILE) or discard the results.
-    main.ask_keep_or_discard(row)
+    #ask whether to keep (save to manga_analysis.RESULTS_FILE) or discard the results.
+    manga_analysis.ask_keep_or_discard(row)
 
 
 if __name__ == "__main__":

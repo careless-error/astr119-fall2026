@@ -1,11 +1,11 @@
 """
 Browser version of the MaNGA dark-matter program.
 
-Start it with (from this folder, or give the full path to app.py):
-    streamlit run app.py
+Start it with (from this folder, or give the full path to manga_app.py):
+    streamlit run manga_app.py
 and it opens in the browser (usually at http://localhost:8501).
 
-The science is done by main.run, the same code the terminal version uses.
+The science is done by manga_analysis.run, the same code the terminal version uses.
 This file only lays the results out on a page, in the same order as the
 terminal: the question, then each part (what is being done, what was found,
 then its figures), then the answer with the four key figures side by side,
@@ -29,7 +29,7 @@ matplotlib.use("Agg")   #figures are only saved to files here, never opened in w
 import pandas as pd
 import streamlit as st
 
-import main
+import manga_analysis
 import velocity_map
 
 st.set_page_config(page_title="Does this galaxy need dark matter?", layout="wide")
@@ -47,9 +47,9 @@ def downloaded_galaxies():
     are in cubes/, with the starter galaxy 8138-9101 first.
     '''
     galaxies = velocity_map.downloaded_galaxies()
-    if main.FIRST_GALAXY in galaxies:
-        galaxies.remove(main.FIRST_GALAXY)
-        galaxies.insert(0, main.FIRST_GALAXY)
+    if manga_analysis.FIRST_GALAXY in galaxies:
+        galaxies.remove(manga_analysis.FIRST_GALAXY)
+        galaxies.insert(0, manga_analysis.FIRST_GALAXY)
     return galaxies
 
 
@@ -63,7 +63,7 @@ def analyze(plateifu):
     '''
     with st.spinner(f"Analyzing {plateifu}. A new galaxy first downloads its "
                     "data cube (100-200 MB), which can take a minute or two ..."):
-        row = main.run(plateifu, say=lambda *args: None, review=lambda *args: None)
+        row = manga_analysis.run(plateifu, say=lambda *args: None, review=lambda *args: None)
     st.session_state.result = {"plateifu": plateifu, "row": row}
     st.session_state.decision = None
 
@@ -80,12 +80,12 @@ def figure(name, plateifu, caption=True):
     if path.exists():
         st.image(str(path))
         if caption:
-            st.caption(main.to_markdown(main.CAPTION[name]))
+            st.caption(manga_analysis.to_markdown(manga_analysis.CAPTION[name]))
 
 
 def fit_question(stage, plateifu):
     '''
-    Ask whether a fit follows the data (main.QUESTION), with Yes / No buttons
+    Ask whether a fit follows the data (manga_analysis.QUESTION), with Yes / No buttons
     under its plot.
     Inputs: stage, "rotation" or "halo"; plateifu, the galaxy's ID.
     Returns "Yes", "No", or None if not answered yet.
@@ -93,7 +93,7 @@ def fit_question(stage, plateifu):
     #CHANGE: in its own bordered box so the question stands out.
     with st.container(border=True):
         st.markdown("#### Check the fit")
-        st.markdown("**" + " ".join(main.QUESTION[stage].split()) + "**")
+        st.markdown("**" + " ".join(manga_analysis.QUESTION[stage].split()) + "**")
         return st.radio("Your answer", ["Yes", "No"], index=None, horizontal=True,
                         label_visibility="collapsed",
                         key=f"question_{plateifu}_{stage}")
@@ -112,7 +112,7 @@ def does_not_fit(row, plateifu):
     '''
     End the page for a galaxy whose fit does not fit (a question answered No):
     what may be wrong, the answer, and the choice to keep or discard it.
-    Inputs: row, from main.rotation_does_not_fit or main.halo_does_not_fit;
+    Inputs: row, from manga_analysis.rotation_does_not_fit or manga_analysis.halo_does_not_fit;
     plateifu, the galaxy's ID.
     Returns nothing (the rest of the page is not drawn).
     '''
@@ -129,12 +129,12 @@ def section(title, explain_key, row, findings=True):
     Show one part of the analysis: a heading, the explanation of that step, and
     (unless findings is False) a box with what was found for this galaxy.
     Inputs: title, the heading; explain_key, which explanation to use (from
-    main.EXPLAIN); row, this galaxy's results from main.run; findings, whether
+    manga_analysis.EXPLAIN); row, this galaxy's results from manga_analysis.run; findings, whether
     to show the box here (False when it must come after a question).
     Returns nothing.
     '''
     st.header(title)
-    st.markdown(main.to_markdown(main.EXPLAIN[explain_key]))
+    st.markdown(manga_analysis.to_markdown(manga_analysis.EXPLAIN[explain_key]))
     if findings:
         show_findings(title, row)
 
@@ -142,13 +142,13 @@ def section(title, explain_key, row, findings=True):
 def show_findings(title, row):
     '''
     Show the box with what was found for this galaxy in one part of the analysis.
-    Inputs: title, the part's heading (main.run stores the findings under it);
-    row, this galaxy's results from main.run.
+    Inputs: title, the part's heading (manga_analysis.run stores the findings under it);
+    row, this galaxy's results from manga_analysis.run.
     Returns nothing.
     '''
     text = row.get("findings", {}).get(title)
     if text:
-        st.info("**For this galaxy:**\n\n" + main.to_markdown(text))
+        st.info("**For this galaxy:**\n\n" + manga_analysis.to_markdown(text))
 
 
 def keep_or_discard(row, plateifu):
@@ -170,12 +170,12 @@ def keep_or_discard(row, plateifu):
     st.write("Keep saves it to the results. Discard deletes its figures.")
     keep_col, discard_col, _ = st.columns([1, 1, 4])
     if keep_col.button("Keep", type="primary", width="stretch"):
-        main.save_result(row)
+        manga_analysis.save_result(row)
         st.session_state.decision = (
-            f"Kept: saved to {os.path.relpath(main.RESULTS_FILE, main.HERE)}.")
+            f"Kept: saved to {os.path.relpath(manga_analysis.RESULTS_FILE, manga_analysis.HERE)}.")
         st.rerun()
     if discard_col.button("Discard", width="stretch"):
-        main.delete_figures(plateifu)
+        manga_analysis.delete_figures(plateifu)
         st.session_state.decision = "Discarded: nothing saved, figures deleted."
         st.rerun()
 
@@ -197,7 +197,7 @@ st.sidebar.subheader("A new galaxy")
 st.sidebar.caption("The next galaxy not yet tried, from a ranked list of "
                    "gas-rich, tilted disks in the MaNGA catalog.")
 if st.sidebar.button("Find a new galaxy", width="stretch"):
-    st.session_state.candidate = main.pick_galaxy()
+    st.session_state.candidate = manga_analysis.pick_galaxy()
 candidate = st.session_state.get("candidate")
 if candidate:
     st.sidebar.write(f"Next galaxy on the list: **{candidate}**")
@@ -207,20 +207,20 @@ if candidate:
         st.rerun()
 
 st.sidebar.divider()
-with st.sidebar.expander(f"Delete all galaxies except {main.FIRST_GALAXY}"):
-    files = main.other_galaxy_files()
+with st.sidebar.expander(f"Delete all galaxies except {manga_analysis.FIRST_GALAXY}"):
+    files = manga_analysis.other_galaxy_files()
     if not files:
-        st.write(f"Only {main.FIRST_GALAXY} is on disk.")
+        st.write(f"Only {manga_analysis.FIRST_GALAXY} is on disk.")
     else:
         total_mb = sum(path.stat().st_size for path in files) / 1e6
         st.write(f"These {len(files)} files ({total_mb:.0f} MB) would be deleted:")
-        st.code("\n".join(str(path.relative_to(main.HERE)) for path in files))
+        st.code("\n".join(str(path.relative_to(manga_analysis.HERE)) for path in files))
         sure = st.checkbox("Yes, delete these files")
         if st.button("Delete", disabled=not sure):
             for path in files:
                 path.unlink()
-            main.remove_empty_galaxy_folders()
-            st.success(f"Deleted {len(files)} files. {main.FIRST_GALAXY} was kept.")
+            manga_analysis.remove_empty_galaxy_folders()
+            st.success(f"Deleted {len(files)} files. {manga_analysis.FIRST_GALAXY} was kept.")
             st.rerun()
 
 
@@ -229,8 +229,8 @@ with st.sidebar.expander(f"Delete all galaxies except {main.FIRST_GALAXY}"):
 analysis_tab, saved_tab = st.tabs(["Analysis", "Saved results"])
 
 with saved_tab:
-    if main.RESULTS_FILE.exists():
-        saved = pd.read_csv(main.RESULTS_FILE)
+    if manga_analysis.RESULTS_FILE.exists():
+        saved = pd.read_csv(manga_analysis.RESULTS_FILE)
         #CHANGE: the largest average miss of each fitted curve (km/s), to compare
         #galaxies the models describe well with ones needing a better model.
         columns = [c for c in ("plateifu", "date", "status", "conclusion",
@@ -246,14 +246,14 @@ with analysis_tab:
     #before any galaxy is analyzed: say what the project is about.
     if result is None:
         st.title("Does this galaxy need dark matter?")
-        st.markdown(main.to_markdown(main.EXPLAIN["intro"]))
+        st.markdown(manga_analysis.to_markdown(manga_analysis.EXPLAIN["intro"]))
         st.markdown("Choose a galaxy on the left and press **Analyze this galaxy**.")
         st.stop()
 
     plateifu, row = result["plateifu"], result["row"]
     fitted = "delta_bic" in row
     st.title(f"Does galaxy {plateifu} need dark matter?")
-    st.markdown(main.to_markdown(main.EXPLAIN["intro"]))
+    st.markdown(manga_analysis.to_markdown(manga_analysis.EXPLAIN["intro"]))
 
     # ---------- each part: explanation, findings, then figures ----------
 
@@ -279,7 +279,7 @@ with analysis_tab:
         if answer is None:
             wait_for_answer()
         if answer == "No":
-            stage_row = main.rotation_does_not_fit(row["after_rotation"])
+            stage_row = manga_analysis.rotation_does_not_fit(row["after_rotation"])
             stage_row["flags"] = "the rotation curve does not fit (judged by eye)"
             does_not_fit(stage_row, plateifu)
 
@@ -295,14 +295,14 @@ with analysis_tab:
             wait_for_answer()
         show_findings("Stars alone, or stars plus dark matter?", row)
         if answer == "No":
-            stage_row = main.halo_does_not_fit(row)
+            stage_row = manga_analysis.halo_does_not_fit(row)
             stage_row["flags"] = "the halo model does not fit (judged by eye)"
             does_not_fit(stage_row, plateifu)
 
     # ---------- automatic warning signs (only if there are any) ----------
     if fitted and row["findings"].get("Warning signs"):
         st.header("Warning signs")
-        st.warning(main.to_markdown(row["findings"]["Warning signs"]))
+        st.warning(manga_analysis.to_markdown(row["findings"]["Warning signs"]))
 
     # ---------- the result ----------
     #CHANGE: only the conclusion and the halo's share of the speed (the

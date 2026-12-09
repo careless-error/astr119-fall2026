@@ -29,7 +29,7 @@ ERROR_FLOOR_KMS = 10.0
 
 #limits for the 7 velocity-field parameters, in the order of velocity_field.par_name:
 #x0, y0 (pixels), PA (deg), inclination (deg), Vmax (km/s), h (pixels), bulk velocity (km/s).
-#main.check_velocity_field flags a fit that ends on one of these limits.
+#manga_analysis.check_velocity_field flags a fit that ends on one of these limits.
 LOWER_BOUNDS = [-10, -10, 0, 5, 1, 0.1, -np.inf]
 UPPER_BOUNDS = [10, 10, 360, 85, 500, 100, np.inf]
 
