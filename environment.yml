@@ -20,6 +20,7 @@ dependencies:
   - astropy
   - requests
   - streamlit>=1.40   # browser interface for the MaNGA project (older versions break with current protobuf)
+  - starlette>=0.40,<1   # streamlit's web server; starlette 1.x breaks streamlit 1.58 (blank page)
   - jupyter
   - jupyterlab
   - ipython
