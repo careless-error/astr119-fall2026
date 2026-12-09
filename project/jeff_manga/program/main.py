@@ -714,86 +714,61 @@ def delete_other_galaxies():
 #what each part of a run is about, explained before its results are shown.
 EXPLAIN = {
     "intro": """
-        This program measures how fast the gas in a MaNGA galaxy orbits at each distance from the centre, and tests whether
-        the gravity of the galaxy's stars alone can explain those speeds. If the
-        gas orbits faster than the stars can account for, that is evidence that
-        something unseen is adding gravity. A dark-matter halo, a large cloud of invisible mass
-        surrounding the galaxy, is one plausible explanation, so the program also
-        tests whether stars plus a halo match the measured speeds.
-
-        Not every galaxy fits these simple models. Those that do not can still be
-        kept: they are saved as not matching, with the details needed to study
-        them later and improve the method.
+        This program tests whether a galaxy needs dark matter. It measures how fast
+        the gas orbits at each distance from the centre and compares that with two
+        models: the stars' gravity alone, and stars plus a dark-matter halo (a
+        cloud of unseen mass around the galaxy). Galaxies that fit neither model
+        can still be saved, to study later.
         """,
     "galaxy": """
-        The catalog gives the galaxy's distance (from its redshift), the total
-        mass of its stars (from how much light they give off), and how tilted its
-        disk is (from how oval it looks).
+        From the MaNGA catalog: the distance (from the redshift), the stars' total
+        mass (from their light), and the tilt of the disk (from how oval it looks).
         """,
     "gas": """
-        Hydrogen gas glows at one exact wavelength, called H-alpha. Gas moving
-        toward us shifts that glow slightly bluer and gas moving away shifts it
-        redder (the Doppler effect). MaNGA records a separate spectrum for each
-        small square of sky, called a spaxel (0.5 arcseconds across). Measuring the
-        shift in every spaxel gives a map of how fast the gas is moving toward or
-        away from us.
+        Hydrogen gas glows at one wavelength, called H-alpha. Motion toward or away
+        from us shifts that wavelength (the Doppler effect). MaNGA takes a spectrum
+        at every spaxel (a 0.5-arcsecond square of sky), so measuring the shift in
+        each one maps the gas speeds.
         """,
     "disk": """
-        We only see the part of each orbit that points toward or away from us.
-        Fitting a tilted, spinning disk to the map tells us how tilted the disk
-        is, so we can undo that and get the true orbital speed at each distance
-        from the centre. Speed against distance is the rotation curve.
+        We only see the part of the motion along our line of sight. Fitting a
+        tilted, spinning disk to the map gives the tilt, which turns those speeds
+        into true orbital speeds. Orbital speed against distance from the centre is
+        the rotation curve.
         """,
     "halo": """
-        If the stars were the only mass, the orbital speed would drop off past the
-        bright inner disk, because there is little extra mass farther out. If the
-        speed stays high instead, that points to unseen mass farther out. We fit two models to
-        the rotation curve, stars alone and stars plus a dark-matter halo, and see
-        which matches.
-
-        The stars are modelled as a thin exponential disk: a flat disk whose
-        density fades exponentially with distance from the centre. The dark
-        matter is modelled as a pseudo-isothermal halo: a sphere with a nearly
-        constant density in its centre (the core) that falls off as one over
-        distance squared farther out. Its density is rho(r) = rho0 / (1 + (r /
-        r_c)^2), where r is the distance from the centre, rho0 is the central
-        density, and r_c is the core radius. The stars' mass is fixed by the
-        catalog; the fit adjusts the size of the stars' disk, and for the halo
-        also rho0 and r_c.
+        Most stars are near the centre, so with stars alone the orbital speed
+        should drop farther out. If it stays high, unseen mass is needed. The stars
+        are modelled as a thin exponential disk (density fading outward), with
+        their mass fixed by the catalog. The halo is pseudo-isothermal, with density
+        rho0 / (1 + (r/r_c)^2), where rho0 is the central density and r_c is the
+        core radius. The fit adjusts the disk's size, and the halo's rho0 and r_c.
         """,
 }
 
 #what each figure shows (printed under it in the terminal, shown with it in the browser).
+#CHANGE: one or two sentences each, on how to read the figure.
 CAPTION = {
     "reconstructed_image": """
-        Each spaxel's light, averaged over all wavelengths. The
-        bright centre is the dense core of stars; the fainter oval around it is
-        the disk, and its oval shape shows the disk is tilted.
+        Each spaxel's light, averaged over all wavelengths. The oval shape shows
+        the disk is tilted.
         """,
     "halpha_spectrum": """
-        The light from the spaxel with the strongest H-alpha, at each wavelength
-        (the shaded band is shown enlarged in the lower panel). The spikes
-        are light from glowing gas: H-alpha from hydrogen, with a nitrogen line
-        ([N II]) on each side. The dashed lines mark where each spike would be
-        if the gas moved at the speed the program measured, so spikes sitting
-        on their lines mean the speed measurement worked.
+        The spectrum of the spaxel with the strongest H-alpha. The dashed lines mark
+        where H-alpha and the two nitrogen lines ([N II]) should be at the measured
+        speed; lines sitting on them mean the measurement worked.
         """,
     "velocity_map": """
-        Red is gas moving away from us and blue is gas moving toward us; grey
-        spaxels have H-alpha too weak to measure. One side of the disk moving away
-        and the other toward us is the pattern of a spinning disk. The program fits
-        this pattern to find the disk's centre and tilt.
+        Red is gas moving away from us, blue toward us; grey spaxels were too faint
+        to measure. One side away and the other toward us is a spinning disk.
         """,
     "rotation_curve": """
-        Each dot is the orbital speed in one spaxel. The black curve is the fitted
-        spinning disk, V_max tanh(r/h): the speed rises over a distance h from the
-        centre and levels off at a top speed V_max.
+        Each dot is one spaxel. The black curve is the fitted disk, V_max tanh(r/h):
+        the speed rises over a distance h, then levels off at V_max.
         """,
     "disk_vs_halo": """
-        The red curve is the orbital speed the stars' gravity alone would give
-        at each distance. Where the measured speeds (dots) are above it, the
-        stars do not have enough mass, and the blue curve shows how a halo's
-        extra gravity can make up the difference.
+        Red: stars alone. Blue: stars plus halo. Where the dots are above the red
+        curve, the stars do not have enough mass.
         """,
 }
 
@@ -801,14 +776,12 @@ CAPTION = {
 #before anything says how good the fit is. a "no" stops the analysis there.
 QUESTION = {
     "rotation": """
-        Does the black curve follow the dots at every distance? If not, the
-        galaxy's angle or our speed measurements are probably off, and the
-        analysis stops here.
+        Does the black curve follow the dots at every distance? If not, the tilt or
+        the measurements are probably off, and the analysis stops here.
         """,
     "halo": """
-        Does the blue curve (stars plus a dark-matter halo) follow the dots at
-        every distance? If not, this model does not describe the galaxy, and
-        there is no dark-matter answer.
+        Does the blue curve follow the dots at every distance? If not, there is no
+        dark-matter answer.
         """,
 }
 
