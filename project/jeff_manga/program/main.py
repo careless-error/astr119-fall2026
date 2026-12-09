@@ -388,6 +388,60 @@ def describe_miss(name, miss, r_from, r_to):
 
 
 '''
+Mark a galaxy whose rotation curve does not fit (the first question answered
+"no"). Then the galaxy's angle or the speed measurements are probably off, so
+there is no dark-matter answer. What helps find the cause is described: the
+fitted tilt next to the catalog's, the fitted centre and direction, and where
+the curve misses.
+Input: row, the results up to the rotation curve (main.run keeps them in
+row["after_rotation"]).
+Returns a copy of row with its status, conclusion and findings["What may be
+wrong"] set.
+'''
+def rotation_does_not_fit(row):
+    row = dict(row, findings=dict(row["findings"]))
+    row["status"] = "rotation curve does not fit"
+    row["conclusion"] = ("No dark-matter answer: the rotation curve does not fit, so the "
+                         "galaxy's angle or our speed measurements are probably off. "
+                         "Saved to help improve the galaxy selection and the measurements.")
+    row["findings"]["What may be wrong"] = f"""
+        - Tilt: the fit found {row['inclination']:.0f}°; the catalog's estimate from
+          the galaxy's oval shape is {row['inclination_guess']:.0f}°.
+        - Centre: {row['x0']:+.1f}, {row['y0']:+.1f} spaxels from the middle of the
+          map; position angle (direction of the disk's long axis) {row['PA']:.0f}°.
+        - {describe_miss("Spinning-disk curve", row['rotation_fit_miss'],
+                         row['rotation_fit_miss_from_kpc'], row['rotation_fit_miss_to_kpc'])}
+        """
+    return row
+
+
+'''
+Mark a galaxy whose stars-plus-halo model does not follow the rotation curve
+(the second question answered "no"). There is no dark-matter answer; the
+galaxy is a case for building a better mass model. Where each model misses,
+and the fitted halo numbers, are described.
+Input: row, the full results of main.run.
+Returns a copy of row with its status, conclusion and findings["What may be
+wrong"] set.
+'''
+def halo_does_not_fit(row):
+    row = dict(row, findings=dict(row["findings"]))
+    row["status"] = "halo model does not fit"
+    row["conclusion"] = ("No dark-matter answer: the stars-plus-halo model does not follow "
+                         "the rotation curve. Saved as a case for building a better mass model.")
+    row["findings"]["What may be wrong"] = f"""
+        - {describe_miss("Stars-plus-halo curve", row['halo_fit_miss'],
+                         row['halo_fit_miss_from_kpc'], row['halo_fit_miss_to_kpc'])}
+        - {describe_miss("Stars-only curve", row['stars_fit_miss'],
+                         row['stars_fit_miss_from_kpc'], row['stars_fit_miss_to_kpc'])}
+        - Fitted halo: central density {row['halo_rho0']:.2g} ± {row['halo_rho0_err']:.1g}
+          Suns per cubic parsec, core radius {row['halo_r_c']:.2g} ±
+          {row['halo_r_c_err']:.1g} kpc.
+        """
+    return row
+
+
+'''
 Short answer to "does this galaxy need dark matter?", from the data: does
 stars plus a dark-matter halo fit the rotation curve better than stars alone?
 Uses the BIC difference (BIC of disk only minus BIC of disk + halo; positive
@@ -747,15 +801,20 @@ CAPTION = {
         """,
 }
 
-#CHANGE: one question about both fits, asked once after both fit plots are
-#shown and before anything says how good the fits are.
-FIT_QUESTION = """
-    Do the curves in both fit plots (the black curve in "Rotation curve" and
-    the blue curve in "Stars-only vs. stars + halo fits") follow the dots at
-    every distance? If either curve misses a whole range of
-    distances, the model does not describe this galaxy, and the answer cannot
-    be trusted.
-    """
+#CHANGE: one yes/no question at each of the two fits, asked under its plot
+#before anything says how good the fit is. a "no" stops the analysis there.
+QUESTION = {
+    "rotation": """
+        Does the black curve follow the dots at every distance? If not, the
+        galaxy's angle or our speed measurements are probably off, and the
+        analysis stops here.
+        """,
+    "halo": """
+        Does the blue curve (stars plus a dark-matter halo) follow the dots at
+        every distance? If not, this model does not describe the galaxy, and
+        there is no dark-matter answer.
+        """,
+}
 
 
 '''
@@ -896,11 +955,11 @@ def make_summary(plateifu, title):
 
 '''
 Open one combined image (from combine_figures) in a window, print what each
-panel shows, and, for the fits image, ask FIT_QUESTION once.
+panel shows, and, for the two fit images, ask its QUESTION.
 The window stays open while the program continues, so it can still be looked
 at later in the run; all windows are closed after the last question.
-Returns a list of flags: one if the person said the fits look wrong.
-title: "data" or "fits"; names: the panels in it, left to right.
+Returns a list of flags: one if the person answered "no" (the fit does not fit).
+title: "data", "rotation", "halo" or "fits"; names: the panels in it, left to right.
 '''
 def review_figure(title, names, plateifu):
     path = velocity_map.figure_path(title, plateifu)
@@ -921,19 +980,19 @@ def review_figure(title, names, plateifu):
         print(f"\n   {position}" if position else "")
         explain(CAPTION[name])
 
-    #CHANGE: one question, asked only when both fit plots are shown.
+    #CHANGE: a yes/no question for each of the two fit images.
     flags = []
-    if "disk_vs_halo" in names:
+    if title in QUESTION:
         print("")
-        explain(FIT_QUESTION)
+        explain(QUESTION[title])
         while True:
             answer = input("   [y/n]: ").strip().lower()
             if answer in ("y", "yes", "n", "no"):
                 break
             print("   Please type y or n.")
         if answer.startswith("n"):
-            note = input("   What looks wrong? (press Enter to skip): ").strip()
-            flags.append("the fits looked wrong by eye" + (f": {note}" if note else ""))
+            flags.append({"rotation": "the rotation curve does not fit (judged by eye)",
+                          "halo": "the halo model does not fit (judged by eye)"}[title])
         plt.close("all")
     return flags
 
@@ -1093,44 +1152,85 @@ def run(plateifu, say=print, review=None):
         row.update(status="skipped", flags=";".join(flags))
         return row
 
+    #CHANGE: where the spinning-disk curve misses the dots the most (saved, to
+    #help find the cause if the rotation curve does not fit).
+    v_spin_curve = vf.rotation_curve(r, best_par[4:6])
+    rotation_miss = largest_range_miss(r_kpc, v_rot, v_spin_curve)
+    row.update(rotation_fit_miss=rotation_miss[0], rotation_fit_miss_from_kpc=rotation_miss[1],
+               rotation_fit_miss_to_kpc=rotation_miss[2])
+
+    #CHANGE: first question: does the rotation curve fit? a "no" stops here.
+    #the results so far are kept, so the browser can stop here too after
+    #running every step.
+    row["after_rotation"] = dict(row, findings=dict(findings))
+    if show_combined("rotation", ["rotation_curve"], plateifu, review):
+        row = rotation_does_not_fit(row["after_rotation"])
+        row["flags"] = ";".join(review_flags + ["the rotation curve does not fit (judged by eye)"])
+        heading("What may be wrong", say)
+        explain(row["findings"]["What may be wrong"], say)
+        heading("Answer", say)
+        explain(row["conclusion"], say)
+        return row
+
     # ---------- stars alone, or stars plus dark matter ----------
 
     heading("Stars alone, or stars plus dark matter?", say)
     explain(EXPLAIN["halo"], say)
     fit = disk_vs_halo.fit_models(r_kpc, v_rot, v_rot_err, stellar_mass)
-
-    #CHANGE: the speed the stars and the halo would each give at the last point,
-    #and the two combined (squares add), instead of "the halo supplies X".
-    r_last = np.array([fit["r_outer_kpc"]])
-    v_stars_last = disk_vs_halo.v_disk(r_last, fit["halo_R_d"], fit["stellar_mass"])[0]
-    v_both_last = np.hypot(v_stars_last, fit["v_halo_outer"])
     disk_vs_halo.plot_models(r_kpc, v_rot, v_rot_err, fit, plateifu)
 
-    #CHANGE: where each fitted curve misses the dots the most (saved with the
-    #result, to tell well-described galaxies from ones needing a better model).
-    v_spin_curve = vf.rotation_curve(r, best_par[4:6])
+    #the speed the stars would give at the last point (the stars' part of the
+    #halo model), compared with the measured speeds there.
+    r_last = np.array([fit["r_outer_kpc"]])
+    v_stars_last = disk_vs_halo.v_disk(r_last, fit["halo_R_d"], fit["stellar_mass"])[0]
+
+    #CHANGE: the measured speed near the edge is the average of the outermost
+    #10% of the points (it used to be the halo model's speed, worded as measured).
+    outer = r_kpc >= np.quantile(r_kpc, 0.9)
+    v_measured_outer = float(np.mean(v_rot[outer]))
+
+    #CHANGE: where each model's curve misses the dots the most (saved, to help
+    #build a better mass model if the halo model does not fit).
     v_halo_curve = disk_vs_halo.v_total(r_kpc, fit["halo_R_d"], fit["halo_rho0"],
                                         fit["halo_r_c"], fit["stellar_mass"])
-    rotation_miss = largest_range_miss(r_kpc, v_rot, v_spin_curve)
+    v_stars_curve = disk_vs_halo.v_disk(r_kpc, fit["disk_R_d"], fit["stellar_mass"])
     halo_miss = largest_range_miss(r_kpc, v_rot, v_halo_curve)
-    row.update(rotation_fit_miss=rotation_miss[0], rotation_fit_miss_from_kpc=rotation_miss[1],
-               rotation_fit_miss_to_kpc=rotation_miss[2], halo_fit_miss=halo_miss[0],
-               halo_fit_miss_from_kpc=halo_miss[1], halo_fit_miss_to_kpc=halo_miss[2])
-    review_flags += show_combined("fits", ["rotation_curve", "disk_vs_halo"], plateifu, review)
+    stars_miss = largest_range_miss(r_kpc, v_rot, v_stars_curve)
+    row.update(halo_fit_miss=halo_miss[0], halo_fit_miss_from_kpc=halo_miss[1],
+               halo_fit_miss_to_kpc=halo_miss[2], stars_fit_miss=stars_miss[0],
+               stars_fit_miss_from_kpc=stars_miss[1], stars_fit_miss_to_kpc=stars_miss[2])
 
-    #CHANGE: what the fits show is given only after the question about them.
+    #CHANGE: second question: does the stars-plus-halo model fit? asked before
+    #anything says how good the fits are.
+    halo_no = show_combined("halo", ["disk_vs_halo"], plateifu, review)
     found("Stars alone, or stars plus dark matter?", f"""
-        - At {fit['r_outer_kpc']:.0f} kpc from the centre, the stars alone would keep
-          gas orbiting at {v_stars_last:.0f} km/s, but the gas orbits at about
-          {v_both_last:.0f} km/s.
+        - Near the edge of the measurements ({fit['r_outer_kpc']:.0f} kpc from the
+          centre), the stars alone would keep gas orbiting at {v_stars_last:.0f}
+          km/s, but the measured speeds there average about {v_measured_outer:.0f}
+          km/s.
         - Stars alone: reduced chi-squared {fit['disk_chi2_red']:.1f} (on average
           {np.sqrt(fit['disk_chi2_red']):.1f} times the measurement error away from
           each point).
         - Stars plus a halo: reduced chi-squared {fit['halo_chi2_red']:.1f} (on
           average {np.sqrt(fit['halo_chi2_red']):.1f} times the measurement error
-          away). A reduced chi-squared near 1 means a
-          model matches the data to within the error bars.
+          away). A reduced chi-squared near 1 means a model matches the data to
+          within the error bars.
         """)
+
+    #the alternative solutions are arrays, not single numbers, so they are
+    #left out of the results row (their count is kept).
+    fit.pop("similar_solutions")
+    row.update(fit)
+
+    #a "no" stops here: no dark-matter answer.
+    if halo_no:
+        row = halo_does_not_fit(row)
+        row["flags"] = ";".join(review_flags + halo_no)
+        heading("What may be wrong", say)
+        explain(row["findings"]["What may be wrong"], say)
+        heading("Answer", say)
+        explain(row["conclusion"], say)
+        return row
 
     # ---------- check the fits ----------
 
@@ -1145,24 +1245,18 @@ def run(plateifu, say=print, review=None):
               "\n".join(f"- {flag}" for flag in flags))
     else:
         found("Can the fits be trusted?", misses + "No warning signs.")
-
-    #the alternative solutions are arrays, not single numbers, so they are
-    #left out of the results row (their count is kept).
-    fit.pop("similar_solutions")
-    row.update(fit)
     row.update(status="needs review" if flags else "ok", flags=";".join(flags))
 
-    #CHANGE: a direct answer, then how it was decided; the answer is saved in the row.
+    #a direct answer, then how it was decided; the answer is saved in the row.
     row["conclusion"] = conclusion(fit, flags)
     heading("Answer", say)
     explain(row["conclusion"], say)
-    #CHANGE: how the BIC decides is only explained when the answer rests on it
+    #how the BIC decides is only explained when the answer rests on it
     #(with warning signs, the answer already gives the BIC difference).
     if not flags:
         say("")
         explain(how_decided(fit), say)
     return row
-
 
 if __name__ == "__main__":
 

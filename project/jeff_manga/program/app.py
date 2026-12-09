@@ -83,20 +83,40 @@ def figure(name, plateifu, caption=True):
             st.caption(main.to_markdown(main.CAPTION[name]))
 
 
-def fit_question(plateifu):
+def fit_question(stage, plateifu):
     '''
-    Ask once whether both fits look right (main.FIT_QUESTION), with Yes / No
-    buttons under the second fit plot.
-    Input: plateifu, the galaxy's ID.
-    Returns (answered, warning): answered is False until Yes or No is chosen;
-    warning is text if the answer is No, otherwise None.
+    Ask whether a fit follows the data (main.QUESTION), with Yes / No buttons
+    under its plot.
+    Inputs: stage, "rotation" or "halo"; plateifu, the galaxy's ID.
+    Returns "Yes", "No", or None if not answered yet.
     '''
-    answer = st.radio(" ".join(main.FIT_QUESTION.split()), ["Yes", "No"],
-                      index=None, horizontal=True, key=f"question_{plateifu}")
-    if answer == "No":
-        note = st.text_input("What looks wrong?", key=f"note_{plateifu}")
-        return True, "the fits looked wrong by eye" + (f": {note}" if note else "")
-    return answer is not None, None
+    return st.radio(" ".join(main.QUESTION[stage].split()), ["Yes", "No"],
+                    index=None, horizontal=True, key=f"question_{plateifu}_{stage}")
+
+
+def wait_for_answer():
+    '''
+    Stop drawing the page until the question above is answered (nothing about
+    how good the fits are is shown before that). Returns nothing.
+    '''
+    st.info("Answer the question above to continue.")
+    st.stop()
+
+
+def does_not_fit(row, plateifu):
+    '''
+    End the page for a galaxy whose fit does not fit (a question answered No):
+    what may be wrong, the answer, and the choice to keep or discard it.
+    Inputs: row, from main.rotation_does_not_fit or main.halo_does_not_fit;
+    plateifu, the galaxy's ID.
+    Returns nothing (the rest of the page is not drawn).
+    '''
+    st.header("What may be wrong")
+    show_findings("What may be wrong", row)
+    st.header("The answer")
+    st.subheader(row["conclusion"])
+    keep_or_discard(row, plateifu)
+    st.stop()
 
 
 def section(title, explain_key, row, findings=True):
@@ -124,6 +144,37 @@ def show_findings(title, row):
     text = row.get("findings", {}).get(title)
     if text:
         st.info("**For this galaxy:**\n\n" + main.to_markdown(text))
+
+
+def keep_or_discard(row, plateifu):
+    '''
+    Show the choice to keep or discard this galaxy's result, and do it.
+    Inputs: row, the result to save if kept (its status, flags and conclusion
+    are saved as they are); plateifu, the galaxy's ID.
+    Returns nothing.
+    '''
+    st.header("Keep this result?")
+    decision = st.session_state.get("decision")
+    if decision:
+        st.success(decision)
+        #after Keep, the separate figures are replaced by one summary image.
+        summary = velocity_map.GALAXY_DIR / plateifu / f"summary_{plateifu}.png"
+        if summary.exists():
+            st.image(str(summary))
+        return
+    st.write("Keeping it adds it to the saved results, and this galaxy will not "
+             "be offered as a new galaxy again. Discarding deletes its figures; "
+             "its data cube is kept so it can be run again.")
+    keep_col, discard_col, _ = st.columns([1, 1, 4])
+    if keep_col.button("Keep", type="primary", width="stretch"):
+        main.save_result(row)
+        st.session_state.decision = (
+            f"Kept: saved to {os.path.relpath(main.RESULTS_FILE, main.HERE)}.")
+        st.rerun()
+    if discard_col.button("Discard", width="stretch"):
+        main.delete_figures(plateifu)
+        st.session_state.decision = "Discarded: nothing saved, figures deleted."
+        st.rerun()
 
 
 # ========== sidebar: choosing a galaxy ==========
@@ -203,7 +254,6 @@ with analysis_tab:
     st.markdown(main.to_markdown(main.EXPLAIN["intro"]))
 
     # ---------- each part: explanation, findings, then figures ----------
-    by_eye = []
 
     section("The galaxy", "galaxy", row)
     left, _ = st.columns([1, 1])
@@ -217,34 +267,41 @@ with analysis_tab:
     with right:
         figure("velocity_map", plateifu)
 
+    #CHANGE: first question, under the rotation curve. a No ends the page here.
     if "inclination" in row:
         section("The rotation curve", "disk", row)
         left, _ = st.columns([3, 2])
         with left:
             figure("rotation_curve", plateifu)
+            answer = fit_question("rotation", plateifu) if fitted else "Yes"
+        if answer is None:
+            wait_for_answer()
+        if answer == "No":
+            stage_row = main.rotation_does_not_fit(row["after_rotation"])
+            stage_row["flags"] = "the rotation curve does not fit (judged by eye)"
+            does_not_fit(stage_row, plateifu)
 
-    #CHANGE: one question about both fits, then what the fits show.
+    #CHANGE: second question, under the stars-vs-halo plot; what the fits show
+    #comes after it. a No ends the page here.
     if fitted:
         section("Stars alone, or stars plus dark matter?", "halo", row, findings=False)
         left, _ = st.columns([3, 2])
         with left:
             figure("disk_vs_halo", plateifu)
-            answered, warning = fit_question(plateifu)
-            by_eye.append(warning)
-
-        #CHANGE: nothing about how good the fits are is shown until the question
-        #is answered (the rest of the page waits for it).
-        if not answered:
-            st.info("Answer the question above to see what the fits show and the answer.")
-            st.stop()
+            answer = fit_question("halo", plateifu)
+        if answer is None:
+            wait_for_answer()
         show_findings("Stars alone, or stars plus dark matter?", row)
+        if answer == "No":
+            stage_row = main.halo_does_not_fit(row)
+            stage_row["flags"] = "the halo model does not fit (judged by eye)"
+            does_not_fit(stage_row, plateifu)
 
-    #CHANGE: the warning signs (automatic checks plus the by-eye answers) are
-    #collected before the answer, because the answer depends on them.
-    automatic = [flag for flag in str(row.get("flags", "")).split(";") if flag and flag != "nan"]
-    warnings = automatic + [flag for flag in by_eye if flag]
+    # ---------- can the fits be trusted? ----------
     if fitted:
-        row = dict(row, conclusion=main.conclusion(row, warnings))
+        st.header("Can the fits be trusted?")
+        st.markdown(main.to_markdown(main.EXPLAIN["checks"]))
+        show_findings("Can the fits be trusted?", row)
 
     # ---------- the answer, with the four key figures together ----------
     st.header("The answer")
@@ -252,11 +309,10 @@ with analysis_tab:
         if fitted:
             st.subheader(row["conclusion"])
             #how the BIC decides is only explained when the answer rests on it.
-            if not warnings:
+            if row["status"] == "ok":
                 st.markdown(main.to_markdown(main.how_decided(row)))
             c = st.columns(3)
-            #CHANGE: the reduced chi-squared values, without a verdict in words
-            #(a verdict could contradict the answer to the fit question).
+            #the reduced chi-squared values, without a verdict in words.
             c[0].metric("Stars alone: reduced chi-squared", f"{row['disk_chi2_red']:.1f}",
                         "≈1 is a good match", delta_color="off")
             c[1].metric("Stars + halo: reduced chi-squared", f"{row['halo_chi2_red']:.1f}",
@@ -279,40 +335,4 @@ with analysis_tab:
                 st.markdown(f"**{label}**")
                 figure(name, plateifu, caption=False)
 
-    # ---------- can the fits be trusted? ----------
-    st.header("Can the fits be trusted?")
-    st.markdown(main.to_markdown(main.EXPLAIN["checks"]))
-    if row["status"] == "skipped":
-        status = "skipped"
-        st.error("Skipped: the data were not good enough to fit.")
-    elif warnings:
-        status = "needs review"
-        st.warning("Warning signs found, so this result needs a closer look:\n\n" +
-                   "\n".join(f"- {flag}" for flag in warnings))
-    else:
-        status = "ok"
-        st.success("No warning signs.")
-
-    # ---------- keep or discard ----------
-    st.header("Keep this result?")
-    decision = st.session_state.get("decision")
-    if decision:
-        st.success(decision)
-        #after Keep, the separate figures are replaced by one summary image.
-        summary = velocity_map.GALAXY_DIR / plateifu / f"summary_{plateifu}.png"
-        if summary.exists():
-            st.image(str(summary))
-    else:
-        st.write("Keeping it adds it to the saved results, and this galaxy will not "
-                 "be offered as a new galaxy again. Discarding deletes its figures; "
-                 "its data cube is kept so it can be run again.")
-        keep_col, discard_col, _ = st.columns([1, 1, 4])
-        if keep_col.button("Keep", type="primary", width="stretch"):
-            main.save_result(dict(row, status=status, flags=";".join(warnings)))
-            st.session_state.decision = (
-                f"Kept: saved to {os.path.relpath(main.RESULTS_FILE, main.HERE)}.")
-            st.rerun()
-        if discard_col.button("Discard", width="stretch"):
-            main.delete_figures(plateifu)
-            st.session_state.decision = "Discarded: nothing saved, figures deleted."
-            st.rerun()
+    keep_or_discard(row, plateifu)
