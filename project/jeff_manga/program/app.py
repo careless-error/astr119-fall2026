@@ -300,7 +300,7 @@ with analysis_tab:
     # ---------- automatic warning signs (only if there are any) ----------
     if fitted and row["findings"].get("Warning signs"):
         st.header("Warning signs")
-        show_findings("Warning signs", row)
+        st.warning(main.to_markdown(row["findings"]["Warning signs"]))
 
     # ---------- the answer, with the four key figures together ----------
     st.header("The answer")

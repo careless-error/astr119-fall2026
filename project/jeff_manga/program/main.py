@@ -461,11 +461,9 @@ def conclusion(fit, flags=()):
     #CHANGE: a warning sign means the fits may not describe the data, so the
     #BIC comparison between them is not a reliable answer.
     if flags:
-        favoured = "stars plus a dark-matter halo" if dbic >= 0 else "the stars alone"
-        return ("No reliable answer for this galaxy: there are warning signs that the "
-                "fits do not describe the data (listed under \"Warning signs\"). "
-                f"Taken at face value, the BIC difference of {dbic:.0f} "
-                f"would favour {favoured}.")
+        support = "would support" if dbic > 2 else "would not support"
+        return ("No reliable answer for this galaxy: there are warning signs (listed "
+                f"above). Taken at face value, the data {support} a dark-matter halo.")
     #CHANGE: each answer says how strongly the data support a halo (evidence
     #for or against the idea), not a yes/no verdict.
     if dbic > 10:
@@ -525,12 +523,14 @@ def check_fit(fit):
     #(too high), or the errors are much larger than the scatter (too low).
     chi2_red = fit["halo_chi2_red"]
     if not CHI2_RED_LOW <= chi2_red <= CHI2_RED_HIGH:
-        #CHANGE: says what reduced chi-squared means.
-        flags.append(f"the halo model's reduced chi-squared is {chi2_red:.2f}, outside "
-                     f"the range {CHI2_RED_LOW} to {CHI2_RED_HIGH} expected when a model "
-                     "matches the data (reduced chi-squared is the average squared miss "
-                     "in units of the measurement error, so about 1 means the curve "
-                     "misses the points by about their error bars)")
+        #CHANGE: in plain words, one for each side of the range.
+        if chi2_red < CHI2_RED_LOW:
+            flags.append("the stars-plus-halo curve fits the dots much more closely "
+                         "than their error bars suggest, so the error bars are "
+                         "probably too large")
+        else:
+            flags.append("the stars-plus-halo curve misses the dots by more than "
+                         "their error bars allow")
 
     #4. a different disk + halo solution fits about as well, so the best-fit
     #parameters are not unique. fit_models decides which solutions count
@@ -1178,18 +1178,11 @@ def run(plateifu, say=print, review=None):
     #CHANGE: second question: does the stars-plus-halo model fit? asked before
     #anything says how good the fits are.
     halo_no = show_combined("halo", ["disk_vs_halo"], plateifu, review)
+    #CHANGE: only what was found (the person already judged the fit by eye).
     found("Stars alone, or stars plus dark matter?", f"""
-        - Near the edge of the measurements ({fit['r_outer_kpc']:.0f} kpc from the
-          centre), the stars alone would keep gas orbiting at {v_stars_last:.0f}
-          km/s, but the measured speeds there average about {v_measured_outer:.0f}
-          km/s.
-        - Stars alone: reduced chi-squared {fit['disk_chi2_red']:.1f} (on average
-          {np.sqrt(fit['disk_chi2_red']):.1f} times the measurement error away from
-          each point).
-        - Stars plus a halo: reduced chi-squared {fit['halo_chi2_red']:.1f} (on
-          average {np.sqrt(fit['halo_chi2_red']):.1f} times the measurement error
-          away). A reduced chi-squared near 1 means a model matches the data to
-          within the error bars.
+        Near the edge of the measurements ({fit['r_outer_kpc']:.0f} kpc from the
+        centre), the stars alone would keep gas orbiting at {v_stars_last:.0f} km/s,
+        but the measured speeds there average about {v_measured_outer:.0f} km/s.
         """)
 
     #the alternative solutions are arrays, not single numbers, so they are
@@ -1214,7 +1207,8 @@ def run(plateifu, say=print, review=None):
     flags = review_flags + check_fit(fit)
     if flags:
         heading("Warning signs", say)
-        found("Warning signs", "\n".join(f"- {flag}" for flag in flags))
+        findings["Warning signs"] = "\n".join(f"- {flag}" for flag in flags)
+        explain(findings["Warning signs"], say)
     row.update(status="needs review" if flags else "ok", flags=";".join(flags))
 
     #a direct answer, then how it was decided; the answer is saved in the row.
