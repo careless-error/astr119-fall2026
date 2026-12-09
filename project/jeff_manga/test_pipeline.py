@@ -108,7 +108,8 @@ def run_select_download_analyze():
     for key, value in row.items():
         print(f"  {key}: {value}")
 
-    show_galaxy_figures(plateifu)
+    #the run already showed the figures as two combined images (checks, results).
+    # show_galaxy_figures(plateifu)
 
     # ---------- 4. keep or discard ----------
     #ask whether to keep (save to main.RESULTS_FILE) or discard the results.

@@ -562,26 +562,57 @@ def explain(text, say=print):
 
 
 '''
-Show one saved figure, say what a correct one looks like, and ask whether it
-looks correct. Returns a flag string if the answer is no, otherwise None.
-name is the figure's file name without the galaxy ID (e.g. "velocity_map").
+Put several of a galaxy's saved figures side by side in one image and save it
+in the galaxy's folder as <title>_<plateifu>.png (e.g. checks_8138-9101.png).
+names are the figure names without the galaxy ID, left to right.
+Each panel's width follows its figure's shape, so nothing is stretched.
+Returns the path of the combined image.
 '''
-def review_figure(name, plateifu, look_for):
-    path = velocity_map.figure_path(name, plateifu)
+def combine_figures(title, names, plateifu):
+    images = [plt.imread(velocity_map.figure_path(name, plateifu)) for name in names]
 
-    #open the figure without stopping the program, so it stays visible
+    #width of each panel relative to its height (width / height of the image).
+    ratios = [image.shape[1] / image.shape[0] for image in images]
+    fig, axes = plt.subplots(1, len(images), figsize=(5 * sum(ratios), 5),
+                             gridspec_kw={"width_ratios": ratios}, squeeze=False)
+    for ax, image in zip(axes[0], images):
+        ax.imshow(image)
+        ax.axis("off")
+    fig.tight_layout()
+
+    path = velocity_map.figure_path(title, plateifu)
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+    return path
+
+
+'''
+Show one combined image (from combine_figures), say what each panel should
+look like, and ask once whether they all look correct.
+Returns a flag string if the answer is no, otherwise None.
+title: "checks" or "results"; names: the panels in it, left to right.
+'''
+def review_figure(title, names, plateifu):
+    path = velocity_map.figure_path(title, plateifu)
+
+    #open the image without stopping the program, so it stays visible
     #while the question is answered.
-    fig, ax = plt.subplots(figsize=(9, 7))
-    ax.imshow(plt.imread(path))
+    image = plt.imread(path)
+    fig, ax = plt.subplots(figsize=(14, 14 * image.shape[0] / image.shape[1]))
+    ax.imshow(image)
     ax.axis("off")
     fig.tight_layout()
     plt.show(block=False)
     plt.pause(0.5)
 
-    print(f"\n   CHECK {path.name}")
-    explain("What a correct plot looks like: " + look_for)
+    #one "look for" line per panel, labelled by its position.
+    positions = {1: [""], 2: ["left", "right"], 3: ["left", "middle", "right"]}[len(names)]
+    print(f"\n   CHECK {path.name}: what each plot should show")
+    for position, name in zip(positions, names):
+        label = f"{position}: " if position else ""
+        explain(label + " ".join(LOOK_FOR[name].split()))
     while True:
-        answer = input("   Does this look correct? [y/n]: ").strip().lower()
+        answer = input("   Do these look correct? [y/n]: ").strip().lower()
         if answer in ("y", "yes", "n", "no"):
             break
         print("   Please type y or n.")
@@ -590,17 +621,27 @@ def review_figure(name, plateifu, look_for):
     if answer.startswith("y"):
         return None
     note = input("   What looks wrong? (press Enter to skip): ").strip()
-    return f"{name} looked wrong to the user" + (f": {note}" if note else "")
+    return f"{title} figure looked wrong to the user" + (f": {note}" if note else "")
+
+
+'''
+Combine the figures into one image and review it (helper for run).
+Returns the review's flag string or None.
+'''
+def show_combined(title, names, plateifu, review):
+    combine_figures(title, names, plateifu)
+    return review(title, names, plateifu)
 
 
 '''
 Run every step on one galaxy and return one row for the results file.
-Each step explains what it does, and each figure is shown for review.
+Each step explains what it does. The figures are shown as two combined
+images: "checks" (data quality, after step 4) and "results" (after step 7).
 
 say:    function that shows each message (print by default; the browser
         interface can collect the messages instead).
-review: function(name, plateifu, look_for) that reviews one figure and returns
-        a flag string or None (default review_figure asks y/n in the terminal;
+review: function(title, names, plateifu) that reviews one combined image and
+        returns a flag string or None (default review_figure asks y/n in the terminal;
         the browser interface passes one that returns None and reviews the
         figures on its results page instead).
 '''
@@ -643,10 +684,6 @@ def run(plateifu, say=print, review=None):
           f"({wave[0]:.0f}-{wave[-1]:.0f} Å)")
     velocity_map.plot_reconstructed_image(flux, plateifu)
 
-    flag = review("reconstructed_image", plateifu, LOOK_FOR["reconstructed_image"])
-    if flag:
-        review_flags.append(flag)
-
     #measure the H-alpha velocity in each spaxel, as 2-D maps (NaN where rejected).
     say("\n4. Measuring the H-alpha velocity in each spaxel ...")
     explain(EXPLAIN["velocities"], say)
@@ -661,17 +698,19 @@ def run(plateifu, say=print, review=None):
         say(f"   kept {len(v)} of {v_map.size} spaxels (H-alpha S/N >= 5); "
               f"velocities {np.min(v):.0f} to {np.max(v):.0f} km/s, typical error {np.median(ve):.1f} km/s")
 
-    #CHANGE: plot and review the H-alpha spectrum before the skip checks,
+    #CHANGE: plot the H-alpha spectrum before the skip checks,
     #so it is shown for every galaxy, including ones that are skipped.
     velocity_map.plot_halpha_spectrum(flux, wave, z, v_map, plateifu)
-    flag = review("halpha_spectrum", plateifu, LOOK_FOR["halpha_spectrum"])
-    if flag:
-        review_flags.append(flag)
+
+    #CHANGE: a skipped galaxy still gets its data-checks image (without the
+    #velocity map, which needs measured spaxels).
+    data_panels = ["reconstructed_image", "halpha_spectrum"]
 
     #stop if no spaxel has a strong enough H-alpha line to measure,
     #for example a galaxy with little gas or star formation.
     #CHANGE: recorded as "skipped" instead of failing in the plots below.
     if len(v) == 0:
+        show_combined("checks", data_panels, plateifu, review)
         say("   no spaxel has a strong enough H-alpha line: galaxy skipped")
         row.update(status="skipped", flags="no usable H-alpha spaxels")
         return row
@@ -679,6 +718,7 @@ def run(plateifu, say=print, review=None):
     #stop early if the map is not good enough to fit.
     flags = screen_velocity_map(x, y, v, ve)
     if flags:
+        show_combined("checks", data_panels, plateifu, review)
         say("   skipped: " + "; ".join(flags))
         row.update(status="skipped", flags=";".join(flags))
         return row
@@ -687,7 +727,9 @@ def run(plateifu, say=print, review=None):
     #H-alpha spaxel sit where its measured velocity predicts.
     #CHANGE: plotted after the checks, so there is always a spaxel to plot.
     velocity_map.plot_velocity_map(v_map, ve_map, plateifu)
-    flag = review("velocity_map", plateifu, LOOK_FOR["velocity_map"])
+
+    #CHANGE: one combined image for the data checks instead of three windows.
+    flag = show_combined("checks", data_panels + ["velocity_map"], plateifu, review)
     if flag:
         review_flags.append(flag)
 
@@ -706,9 +748,6 @@ def run(plateifu, say=print, review=None):
     row.update(r_min_pix=float(r.min()), r_max_pix=float(r.max()))
     say(f"   {len(r)} points, radius {r.min():.1f} to {r.max():.1f} pixels")
     base_curve.plot_rotation_curve(vf, best_par, r, v_rot, v_rot_err, plateifu)
-    flag = review("rotation_curve", plateifu, LOOK_FOR["rotation_curve"])
-    if flag:
-        review_flags.append(flag)
 
     #save the geometry so it can be compared with the catalog later.
     row.update(dict(zip(vf.par_name, best_par)))
@@ -719,6 +758,8 @@ def run(plateifu, say=print, review=None):
     #stop early if the rotation curve is not good enough to fit.
     flags = screen_rotation_curve(r, v_rot, v_rot_err)
     if flags:
+        #a skipped galaxy still gets its results image (rotation curve only).
+        show_combined("results", ["rotation_curve"], plateifu, review)
         say("   skipped: " + "; ".join(flags))
         row.update(status="skipped", flags=";".join(flags))
         return row
@@ -748,7 +789,9 @@ def run(plateifu, say=print, review=None):
     else:
         say(f"   halo core radius: {fit['halo_r_c']:.2f} +/- {fit['halo_r_c_err']:.2f} kpc")
     disk_vs_halo.plot_models(r_kpc, v_rot, v_rot_err, fit, plateifu)
-    flag = review("disk_vs_halo", plateifu, LOOK_FOR["disk_vs_halo"])
+
+    #CHANGE: one combined image for the results instead of two windows.
+    flag = show_combined("results", ["rotation_curve", "disk_vs_halo"], plateifu, review)
     if flag:
         review_flags.append(flag)
 
