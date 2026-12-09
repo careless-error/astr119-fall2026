@@ -360,24 +360,12 @@ Explain how the answer from conclusion() was decided, with this galaxy's BIC
 difference. Returns text in the paragraph layout used by explain/to_markdown.
 '''
 def how_decided(fit):
-    dbic = fit["delta_bic"]
-    if dbic >= 0:
-        result = (f"For this galaxy, the stars-alone model's BIC is larger by "
-                  f"{dbic:.0f}, which favours the halo model.")
-    else:
-        result = (f"For this galaxy, the halo model's BIC is larger by "
-                  f"{-dbic:.0f}, which favours the stars-alone model.")
     return f"""
-        How the answer is decided: the program compares the two fits with the BIC
-        (Bayesian information criterion). The BIC adds up how badly a model misses
-        the data, plus a penalty for each adjustable number the model uses. The
-        halo model has two more adjustable numbers than the stars-alone model, the
-        halo's central density and its core size. The penalty is there because a
-        model with more adjustable numbers can always match the data a little
-        better, even when the extra numbers do not describe anything real.
-
-        {result} A difference above 10 counts as decisive, 6 to 10 as strong, 2 to
-        6 as weak, and below 2 as no real preference.
+        Decided with the BIC, which compares how well the two models fit while
+        penalising the halo model for its two extra adjustable numbers. Here the
+        difference is {fit['delta_bic']:.0f} in favour of the
+        {'halo' if fit['delta_bic'] >= 0 else 'stars-alone'} model; above 10 is
+        decisive.
         """
 
 
@@ -578,167 +566,62 @@ def delete_other_galaxies():
 #what each part of a run is about, explained before its results are shown.
 EXPLAIN = {
     "intro": """
-        The question for each galaxy is whether its stars alone can hold it
-        together, or whether it needs extra, invisible mass: dark matter.
-
-        Gas in a disk galaxy orbits the centre, and how fast it orbits at each
-        distance tells us how much mass lies inside that distance. This works the
-        same way as planets orbiting the Sun: the more mass there is inside an
-        orbit, the stronger the pull toward the centre, and the faster something
-        has to move to stay in that orbit.
-
-        So we measure the orbital speed of the gas across the galaxy and compare
-        it with what the stars could produce on their own. If the stars cannot
-        supply enough mass to explain the measured speeds, the rest must be mass
-        that gives off no light, which is what astronomers call dark matter.
+        Do this galaxy's stars have enough mass to hold its gas in orbit? The
+        faster gas orbits, the more mass must be pulling on it from inside its
+        orbit. So we measure how fast the gas orbits at each distance from the
+        centre and compare that with what the stars alone could do. Any mass the
+        stars cannot account for is dark matter.
         """,
     "galaxy": """
-        The MaNGA catalog tells us three things about the galaxy:
-
-        - How far away it is, from its redshift: how much the expansion of the
-          universe has stretched its light. The farther away a galaxy is, the more
-          its light has been stretched. The distance is needed to turn sizes on
-          the sky, measured in arcseconds, into real sizes in kiloparsecs
-          (1 kiloparsec is about 3,260 light-years).
-        - How much mass is in its stars, estimated from how much light the galaxy
-          gives off and from its colours. The colours show what kinds of stars are
-          making the light, and so how much mass in stars it takes to make that
-          much light.
-        - How oval it looks. A round disk seen at a tilt looks oval, so the oval
-          shape gives a first estimate of how tilted the disk is: the oval's short
-          side divided by its long side equals the cosine of the tilt angle.
+        The catalog gives the galaxy's distance (from its redshift), the total
+        mass of its stars (from how much light they give off), and how tilted its
+        disk is (from how oval it looks).
         """,
     "gas": """
-        MaNGA recorded a full spectrum, the light spread out by colour, at
-        thousands of spots across the galaxy. Hydrogen gas glows at one exact
-        colour called H-alpha, red light with a wavelength of 656.5 nanometres.
-
-        If the gas at a spot is moving away from us, that glow is shifted slightly
-        toward red; if it is moving toward us, toward blue. This is the Doppler
-        effect, the same effect that makes a passing siren sound higher as it
-        comes toward you and lower as it moves away. A shift of 0.1 nanometres
-        means the gas is moving at about 46 km/s toward or away from us.
-
-        Before measuring the shift, the program removes the stretching caused by
-        the galaxy's distance, so the shift that is left comes only from the gas
-        moving within the galaxy. The size of the shift gives the speed, so
-        measuring it at every spot gives a map of how the gas is moving. At spots
-        where the H-alpha glow is too faint to measure reliably, no speed is
-        recorded.
+        Hydrogen gas glows at one exact wavelength, called H-alpha. Gas moving
+        toward us shifts that glow slightly bluer and gas moving away shifts it
+        redder (the Doppler effect). Measuring the shift at every spot gives a map
+        of how fast the gas is moving toward or away from us.
         """,
     "disk": """
-        A spinning disk seen at a tilt has a recognisable pattern: one side moves
-        away from us, the other toward us, and the speeds change smoothly in
-        between. The program finds the disk that best reproduces the measured
-        map, which gives its centre, its tilt and its top orbital speed.
-
-        The measured speeds are smaller than the true orbital speeds, because we
-        only see the part of the motion that points toward or away from us. How
-        much is hidden depends on two things:
-
-        - The tilt. A disk seen exactly face-on would show no motion toward or
-          away from us at all.
-        - Where a spot sits in the disk. Spots along the disk's long axis on the
-          sky move straight toward or away from us, while spots along the short
-          axis move across our view, so their motion is hidden.
-
-        With the tilt known, the program divides each measured speed by the
-        fraction of the motion that is visible at that spot, which gives the true
-        orbital speed at that distance from the centre. It uses only spots within
-        30 degrees of the long axis, because closer to the short axis so little of
-        the motion is visible that dividing by it would greatly magnify the
-        measurement errors. Orbital speed against distance is called the rotation
-        curve.
+        We only see the part of each orbit that points toward or away from us.
+        Fitting a tilted, spinning disk to the map tells us how tilted the disk
+        is, so we can undo that and get the true orbital speed at each distance
+        from the centre. Speed against distance is the rotation curve.
         """,
     "halo": """
-        Gravity sets how fast things orbit: the more mass inside an orbit, the
-        faster the orbit. In numbers, the orbital speed squared equals G times the
-        mass inside the orbit divided by the orbit's radius, v^2 = G M / r, where
-        G is the gravitational constant.
-
-        The program fits two ideas to the rotation curve and compares how well
-        each one matches:
-
-        - Stars alone. The stars' total mass is fixed at the catalog value, and
-          the fit can only change how spread out the stars are. Almost all the
-          stars are in the bright inner disk, so beyond it the mass inside an
-          orbit stops growing while the radius keeps growing. The orbital speed
-          should therefore rise through the bright part of the disk and then drop
-          off: at four times the distance, the speed is half as large.
-        - Stars plus a dark-matter halo. The same stars sit inside a roughly
-          spherical cloud of dark matter. The cloud has a nearly constant density
-          in its centre, a region called the core, and outside the core its
-          density falls off as one over the distance squared. That falloff makes
-          the cloud's mass grow in step with radius, which keeps the orbital speed
-          level far from the centre. The fit adjusts the halo's central density
-          and core size, along with how spread out the stars are.
-
-        If the speed stays high far from the centre, something unseen is adding
-        mass there, and the halo model will match much better. In the halo model
-        the stars and the halo both pull on the gas, and the square of the total
-        speed is the sum of the squares of the speed each would produce alone.
+        If the stars were the only mass, the orbital speed would drop off past the
+        bright inner disk, because there is little extra mass farther out. If the
+        speed stays high instead, unseen mass must be there. We fit two models to
+        the rotation curve, stars alone (their mass fixed by the catalog) and
+        stars plus a dark-matter halo, and see which matches.
         """,
     "checks": """
-        Finally, the program looks for signs that a fit should not be trusted:
-
-        - A value stuck at the edge of the range it was allowed to take. This
-          usually means the fit wanted to go further and did not find a real
-          answer.
-        - An uncertainty larger than the value itself. The data do not pin that
-          value down.
-        - A model that matches the data poorly, judged by its reduced
-          chi-squared.
-        - A quite different solution that fits just as well. The data cannot
-          tell the two apart.
-
-        The reduced chi-squared is the average of the squared differences between
-        the model and the data, with each difference measured in units of that
-        point's measurement error. A value near 1 means the model misses the data
-        by about as much as the measurement errors would explain. A value well
-        above 1 means the model does not describe the data, and a value well below
-        1 usually means the measurement errors were overestimated.
+        The program also looks for signs that a fit is unreliable, such as a
+        fitted value stuck at the edge of its allowed range, or an uncertainty
+        larger than the value itself.
         """,
 }
 
 #what each figure shows (printed under it in the terminal, shown with it in the browser).
 CAPTION = {
     "reconstructed_image": """
-        The galaxy as an ordinary picture, made by adding up all the light MaNGA
-        recorded at each spot. The bright centre is the dense bulge of older
-        stars, and the fainter light around it is the disk. The six-sided outline
-        is the shape of MaNGA's bundle of fibres.
+        The galaxy as an ordinary picture, made by adding up all the light at each spot.
         """,
     "halpha_spectrum": """
-        The light from the spot where the hydrogen glows brightest. In the zoom,
-        the H-alpha spike and its two [N II] neighbours should sit on the dashed
-        lines, which mark where the measured speed says they should be.
-
-        [N II] is nitrogen that has lost one electron. It glows at two
-        wavelengths on either side of H-alpha, and because it is in the same gas
-        clouds, it moves at the same speed. If all three spikes sit on their
-        dashed lines, the measured speed is right.
+        The light from one bright spot. The H-alpha spike should sit on its dashed
+        line, which shows the measured speed is right.
         """,
     "velocity_map": """
-        Gas on the red side is moving away from us and gas on the blue side toward
-        us: the disk is spinning. The colours are relative to the galaxy as a
-        whole.
-
-        The white band between the red and blue halves is where the gas moves
-        across our view, so we see no motion toward or away from us there. Grey
-        squares are spots where the H-alpha glow was too faint to measure.
+        Red gas is moving away from us and blue gas toward us: the disk is spinning.
         """,
     "rotation_curve": """
-        Each dot is the orbital speed at one spot; the black curve is the
-        best-fitting spinning disk. In a typical disk galaxy the speed rises
-        steeply near the centre and then levels off.
+        Each dot is the orbital speed at one spot; the black curve is the fitted
+        spinning disk.
         """,
     "disk_vs_halo": """
-        Red is the best the stars alone can do; blue is stars plus a dark-matter
-        halo. Where the dots sit above the red curve, the stars do not have enough
-        gravity to hold the gas in orbit.
-
-        The dotted blue curve shows the speed the stars alone produce in the halo
-        model, and the dashed blue curve shows the speed the halo alone produces.
+        Red: the best the stars alone can do. Blue: stars plus a dark-matter halo.
+        Where the dots are above the red curve, the stars do not have enough mass.
         """,
 }
 
@@ -746,15 +629,12 @@ CAPTION = {
 #eye. only these are asked about.
 QUESTION = {
     "rotation_curve": """
-        Does the black curve follow the dots, rising and then levelling off?
-        (Dots below zero or split into two bands mean the disk fit found the wrong
-        centre or tilt.) If the centre or tilt is wrong, the orbital speeds and
-        everything after them are wrong too.
+        Does the black curve follow the dots? If not, the disk's centre or tilt is
+        wrong, and so are the speeds.
         """,
     "disk_vs_halo": """
-        Does the blue curve follow the dots at all distances? If it runs clearly
-        above or below the dots over a range of distances, the halo model has not
-        matched the data, and the answer should not be trusted.
+        Does the blue curve follow the dots at every distance? If not, do not
+        trust the answer.
         """,
 }
 
@@ -968,16 +848,10 @@ def run(plateifu, say=print, review=None):
                inclination_guess=float(np.degrees(np.arccos(ba))))
     distance_mly = disk_vs_halo.cosmo.comoving_distance(z).value * 3.262   #Mpc -> million light-years
     stars = mass_catalog / disk_vs_halo.cosmo.h**2
-    kpc_per_arcsec = disk_vs_halo.cosmo.kpc_proper_per_arcmin(z).to(
-        disk_vs_halo.u.kpc / disk_vs_halo.u.arcsec).value
     found("The galaxy", f"""
-        - It is at redshift {z:.3f}, about {distance_mly:,.0f} million light-years
-          away. At this distance, 1 arcsecond on the sky is {kpc_per_arcsec:.2f}
-          kiloparsecs across.
-        - Its stars add up to about {stars / 1e9:,.0f} billion times the mass of
-          the Sun.
-        - It looks {ba:.2f} times as wide as it is long, which means the disk is
-          tilted about {np.degrees(np.arccos(ba)):.0f}° from face-on.
+        About {distance_mly:,.0f} million light-years away, with stars weighing about
+        {stars / 1e9:,.0f} billion Suns, and a disk tilted about
+        {np.degrees(np.arccos(ba)):.0f}° from face-on.
         """)
 
     #CHANGE: download the data cube if it is not already on disk.
@@ -997,10 +871,8 @@ def run(plateifu, say=print, review=None):
     if len(v) > 0:
         row.update(v_min=float(np.min(v)), v_max=float(np.max(v)), ve_median=float(np.median(ve)))
         found("How the gas is moving", f"""
-            The hydrogen glow was bright enough to measure at {len(v)} of the
-            {v_map.size} spots. The gas speeds range from {-np.min(v):.0f} km/s
-            toward us to {np.max(v):.0f} km/s away from us, each measured to about
-            ±{np.median(ve):.0f} km/s.
+            Gas speeds measured at {len(v)} of the {v_map.size} spots, from
+            {-np.min(v):.0f} km/s toward us to {np.max(v):.0f} km/s away from us.
             """)
 
     #CHANGE: plot the H-alpha spectrum before the skip checks,
@@ -1046,19 +918,10 @@ def run(plateifu, say=print, review=None):
     #CHANGE: distances in kpc (from the redshift), shared by both curve plots.
     r_kpc, stellar_mass = disk_vs_halo.to_physical_units(r, z, mass_catalog)
     kpc_per_pixel = r_kpc[0] / r[0]
-    inc_guess = np.degrees(np.arccos(ba))
-    geometry = ("This is close to the estimate from the galaxy's shape, which is a "
-                "sign the fit found the right geometry."
-                if abs(inc - inc_guess) < 10 else
-                "This differs from the estimate from the galaxy's shape by more than "
-                "10°, so the fitted geometry is worth checking.")
     found("The rotation curve", f"""
-        - The best-fitting disk is tilted {inc:.0f}° from face-on (the catalog's
-          oval shape suggested {inc_guess:.0f}°). {geometry}
-        - Its gas speeds up to a top orbital speed of {v_top:.0f} km/s, reached
-          about {2 * h * kpc_per_pixel:.0f} kpc from the centre.
-        - That gives {len(r)} orbital-speed measurements from {r_kpc.min():.1f} to
-          {r_kpc.max():.1f} kpc from the centre.
+        The disk is tilted {inc:.0f}° and its gas orbits at up to {v_top:.0f} km/s.
+        That gives {len(r)} speed measurements out to {r_kpc.max():.0f} kpc from the
+        centre.
         """)
     base_curve.plot_rotation_curve(vf, best_par, r, v_rot, v_rot_err, plateifu,
                                    kpc_per_pixel=kpc_per_pixel)
@@ -1085,38 +948,20 @@ def run(plateifu, say=print, review=None):
     explain(EXPLAIN["halo"], say)
     fit = disk_vs_halo.fit_models(r_kpc, v_rot, v_rot_err, stellar_mass)
 
-    #CHANGE: the halo's size described in words; a limit when the data cannot pin it down.
-    if fit["halo_r_c_limit"] == "lower":
-        core = (f"The halo's core is larger than {fit['r_outer_kpc']:.0f} kpc: the "
-                "curve is still rising at the last point, so the data do not reach "
-                "the edge of the core.")
-    elif fit["halo_r_c_limit"] == "upper":
-        core = (f"The halo's core is smaller than {fit['r_inner_kpc']:.1f} kpc, too "
-                "small for the data to resolve.")
-    else:
-        core = (f"The halo's core, the central region where its density is nearly "
-                f"constant, is about {fit['halo_r_c']:.1f} ± {fit['halo_r_c_err']:.1f} "
-                "kpc across.")
-
     #CHANGE: the speed the stars and the halo would each give at the last point,
     #and the two combined (squares add), instead of "the halo supplies X".
     r_last = np.array([fit["r_outer_kpc"]])
     v_stars_last = disk_vs_halo.v_disk(r_last, fit["halo_R_d"], fit["stellar_mass"])[0]
     v_both_last = np.hypot(v_stars_last, fit["v_halo_outer"])
     found("Stars alone, or stars plus dark matter?", f"""
-        - Stars alone: the best they can do {fit_quality(fit['disk_chi2_red'])}
-          (reduced chi-squared {fit['disk_chi2_red']:.1f}; about 1 is a good fit).
-          On average, this model misses each point by about
-          {np.sqrt(fit['disk_chi2_red']):.1f} times that point's measurement error.
-        - Stars plus a dark-matter halo: {fit_quality(fit['halo_chi2_red'])}
-          (reduced chi-squared {fit['halo_chi2_red']:.1f}), missing each point by
-          about {np.sqrt(fit['halo_chi2_red']):.1f} times its measurement error.
-        - At the last measured point, {fit['r_outer_kpc']:.0f} kpc from the centre,
-          the halo's gravity alone would keep gas orbiting at
-          {fit['v_halo_outer']:.0f} ± {fit['v_halo_outer_err']:.0f} km/s, and the
-          stars' gravity alone at {v_stars_last:.0f} km/s. Combined, they give
+        - At {fit['r_outer_kpc']:.0f} kpc from the centre, the stars alone would keep
+          gas orbiting at {v_stars_last:.0f} km/s, but the gas orbits at about
           {v_both_last:.0f} km/s.
-        - {core}
+        - Stars alone: {fit_quality(fit['disk_chi2_red'])} (on average
+          {np.sqrt(fit['disk_chi2_red']):.1f} times the measurement error away from
+          each point).
+        - Stars plus a halo: {fit_quality(fit['halo_chi2_red'])} (on average
+          {np.sqrt(fit['halo_chi2_red']):.1f} times the measurement error away).
         """)
     disk_vs_halo.plot_models(r_kpc, v_rot, v_rot_err, fit, plateifu)
     review_flags += show_combined("fits", ["rotation_curve", "disk_vs_halo"], plateifu, review)
