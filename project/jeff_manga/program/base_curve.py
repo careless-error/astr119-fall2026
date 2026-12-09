@@ -10,9 +10,10 @@ import numpy as np
 import matplotlib.pyplot as plt
 from scipy.optimize import least_squares
 
-#so the instructor's module can be imported from here
+#CHANGE: the instructor's module is a copy in this folder, so the program
+#does not depend on the manga/ folder next to it.
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / "manga"))
+sys.path.insert(0, str(HERE))
 import mangaRotCurves
 
 #CHANGE: figures are saved in each galaxy's folder (velocity_map.figure_path).

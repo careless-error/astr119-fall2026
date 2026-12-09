@@ -1,30 +1,28 @@
 """
-Run the MaNGA rotation-curve pipeline on one galaxy.
+Does a galaxy need dark matter? This program measures how fast the gas in a
+MaNGA galaxy orbits at each distance from the centre, and tests whether the
+galaxy's stars alone can explain those speeds or whether a dark-matter halo
+is needed.
 
-Usage (from any folder):
-    python main.py             #pick the next unfinished candidate
-    python main.py 8138-9101   #run a specific galaxy
+Run it (from any folder):
+    python main.py             #choose a galaxy from a menu
+    python main.py 8138-9101   #run one galaxy directly
+or in the browser:
+    streamlit run app.py
 
-Steps:
-    1. pick a galaxy        (galaxy selection + results file, below)
-    2. velocity map         (velocity_map.py)
-    3. velocity-field fit   (base_curve.py)
-    4. disk vs disk + halo  (disk_vs_halo.py)
-    5. check, then save     (checks + results file, below)
-
-Status (what works now, and what still needs to be fixed):
-    working:  galaxy selection from the catalog, velocity map, velocity-field
-              fit, disk vs disk + halo fit, and all figures.
-    downloads: a missing cube is downloaded from the SDSS archive into
-              jeff_manga/cubes (velocity_map.download_cube).
-    TODO (conclusion/storage stage):
-              - the checks flag bad fits; their limits are judgment calls
-                (see the constants above screen_velocity_map).
-              - no conclusion is drawn yet ("needs a halo" or not).
-              - results are saved to data/results.csv only if kept (asked at
-                the end); "find a new galaxy" skips galaxies already in it.
-              - figures all go into one figures/ folder, not one per galaxy.
-    TODO (interface stage): command line only.
+Everything the program needs is in this folder, so the folder can be moved
+or copied anywhere:
+    main.py           the analysis in order, explanations, checks, results file
+    app.py            the browser page (uses main.run)
+    velocity_map.py   load a data cube, measure the H-alpha gas velocities
+    base_curve.py     fit a spinning disk, extract the rotation curve
+    disk_vs_halo.py   fit stars alone and stars + dark-matter halo
+    mangaRotCurves.py the instructor's disk model (a copy)
+    test_pipeline.py  checks that 8138-9101 still gives its known result
+    catalog/          the MaNGA catalog (drpall-v3_1_1.fits)
+    cubes/            data cubes, downloaded from SDSS when first needed
+    galaxies/<id>/    each galaxy's figures, and its result if kept
+    data/results.csv  every kept result (made the first time one is kept)
 """
 
 import sys
@@ -43,7 +41,7 @@ import disk_vs_halo
 
 HERE = Path(__file__).resolve().parent
 
-#CHANGE: selection now reads the FITS catalog (../manga/drpall-v3_1_1.fits),
+#CHANGE: selection now reads the FITS catalog (catalog/drpall-v3_1_1.fits),
 #the same file the analysis uses, instead of the CSV copy in module-5.
 CATALOG_FILE = velocity_map.CATALOG_FILE
 
@@ -507,7 +505,7 @@ def choose_galaxy():
 
 '''
 Return the files that belong to every downloaded galaxy except FIRST_GALAXY:
-cubes in cubes/ (including unfinished .part downloads) and figures in figures/.
+cubes in cubes/ (including unfinished .part downloads) and figures in galaxies/.
 '''
 def other_galaxy_files():
     files = []

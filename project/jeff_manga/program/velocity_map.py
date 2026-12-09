@@ -39,14 +39,15 @@ SPAXEL_ARCSEC = 0.5
 
 #find folders from this file's location so the script runs from any directory.
 #CHANGE: paths no longer depend on the folder the script is run from.
+#CHANGE: everything the program needs is inside its own folder, so the
+#folder can be moved or copied anywhere and still runs.
 HERE = Path(__file__).resolve().parent
-MANGA_DIR = HERE.parent / "manga"
-CATALOG_FILE = MANGA_DIR / "drpall-v3_1_1.fits"
+CATALOG_FILE = HERE / "catalog" / "drpall-v3_1_1.fits"
 #CHANGE: each galaxy has its own folder, galaxies/<plateifu>/, for its
 #figures and (if kept) its result row. replaces the shared figures/ folder.
 GALAXY_DIR = HERE / "galaxies"
 
-#CHANGE: data cubes are downloaded to, and read from, their own folder in jeff_manga.
+#CHANGE: data cubes are downloaded to, and read from, the cubes/ folder here.
 CUBE_DIR = HERE / "cubes"
 
 #use H-alpha's vacuum wavelength, in angstroms.
@@ -115,7 +116,7 @@ def figure_path(name, plateifu):
     return galaxy_dir(plateifu) / f"{name}_{plateifu}.png"
 
 '''
-Return the path to the galaxy's LOGCUBE file in CUBE_DIR (jeff_manga/cubes).
+Return the path to the galaxy's LOGCUBE file in CUBE_DIR (cubes/ in this folder).
 astropy reads the uncompressed .fits and the compressed .fits.gz the same way.
 If neither exists, returns the .fits.gz path that download_cube would create
 (the SDSS archive only provides .fits.gz). The cube files are large and are
@@ -141,7 +142,7 @@ def downloaded_galaxies():
 
 '''
 Download the galaxy's LOGCUBE (about 100-200 MB) from the SDSS archive into
-CUBE_DIR (jeff_manga/cubes), unless it is already there. Returns the path to the cube.
+CUBE_DIR (cubes/ in this folder), unless it is already there. Returns the path to the cube.
 The file is written under a temporary ".part" name and renamed only when the
 download is complete, so an interrupted download is never used as a cube.
 astropy reads the compressed .fits.gz file directly.
@@ -395,7 +396,7 @@ def valid_spaxels(x, y, v, ve):
 
 
 '''
-Save the H-alpha velocity map to figures/.
+Save the H-alpha velocity map in the galaxy's folder.
 
 Blue shows gas moving toward us and red shows gas moving away,
 relative to the galaxy's median velocity.

@@ -300,7 +300,7 @@ def fit_models(r_kpc, v_rot, v_rot_err, stellar_mass):
 
 
 '''
-Plot the rotation curve with both best-fit models and save it to figures/.
+Plot the rotation curve with both best-fit models and save it in the galaxy's folder.
 fit is the dict returned by fit_models.
 '''
 def plot_models(r_kpc, v_rot, v_rot_err, fit, plateifu):

@@ -1,12 +1,12 @@
 """
 Test the whole program:
     1. choose a downloaded galaxy, or find a new one (its cube is downloaded
-       from the SDSS archive into jeff_manga/cubes, about 100-200 MB)
+       from the SDSS archive into cubes/, about 100-200 MB)
     2. run the pipeline on it
     3. print the results and show the figures
     4. keep or discard the results
 
-Run from the jeff_manga folder:
+Run (from any folder):
     python test_pipeline.py
 
 Close the figure window to continue to the keep/discard question.

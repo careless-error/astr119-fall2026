@@ -1,7 +1,7 @@
 """
 Browser version of the MaNGA dark-matter program.
 
-Start it from the jeff_manga folder with:
+Start it with (from this folder, or give the full path to app.py):
     streamlit run app.py
 and it opens in the browser (usually at http://localhost:8501).
 
