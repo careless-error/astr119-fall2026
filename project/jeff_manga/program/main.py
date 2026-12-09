@@ -361,10 +361,23 @@ favours the halo). BIC is chi-squared plus a penalty for each extra parameter,
 so the halo only wins if it improves the fit by more than its two extra
 parameters (rho0, r_c) would by chance. Strength levels are the standard ones:
 above 10 very strong, 6-10 strong, 2-6 positive, -2 to 2 no preference.
-fit is the dict from disk_vs_halo.fit_models. Returns a string.
+fit is the dict from disk_vs_halo.fit_models; flags is the list of warning
+signs (automatic checks and the by-eye questions). With any warning sign the
+fits may not describe the data, so there is no reliable answer; the BIC result
+is then only reported as what it would mean taken at face value.
+Returns a string.
 '''
-def conclusion(fit):
+def conclusion(fit, flags=()):
     dbic = fit["delta_bic"]
+
+    #CHANGE: a warning sign means the fits may not describe the data, so the
+    #BIC comparison between them is not a reliable answer.
+    if flags:
+        favoured = "stars plus a dark-matter halo" if dbic >= 0 else "the stars alone"
+        return ("No reliable answer for this galaxy: there are warning signs that the "
+                "fits do not describe the data (listed under \"Can the fits be "
+                f"trusted?\"). Taken at face value, the BIC difference of {dbic:.0f} "
+                f"would favour {favoured}.")
     #CHANGE: each answer says how strongly the data support a halo (evidence
     #for or against the idea), not a yes/no verdict.
     if dbic > 10:
@@ -1089,7 +1102,7 @@ def run(plateifu, say=print, review=None):
     row.update(status="needs review" if flags else "ok", flags=";".join(flags))
 
     #CHANGE: a direct answer, then how it was decided; the answer is saved in the row.
-    row["conclusion"] = conclusion(fit)
+    row["conclusion"] = conclusion(fit, flags)
     heading("Answer", say)
     explain(row["conclusion"], say)
     say("")

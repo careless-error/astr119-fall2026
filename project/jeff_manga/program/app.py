@@ -217,6 +217,13 @@ with analysis_tab:
             figure("disk_vs_halo", plateifu)
             by_eye.append(fit_question("disk_vs_halo", plateifu))
 
+    #CHANGE: the warning signs (automatic checks plus the by-eye answers) are
+    #collected before the answer, because the answer depends on them.
+    automatic = [flag for flag in str(row.get("flags", "")).split(";") if flag and flag != "nan"]
+    warnings = automatic + [flag for flag in by_eye if flag]
+    if fitted:
+        row = dict(row, conclusion=main.conclusion(row, warnings))
+
     # ---------- the answer, with the four key figures together ----------
     st.header("The answer")
     with st.container(border=True):
@@ -252,8 +259,6 @@ with analysis_tab:
     # ---------- can the fits be trusted? ----------
     st.header("Can the fits be trusted?")
     st.markdown(main.to_markdown(main.EXPLAIN["checks"]))
-    automatic = [flag for flag in str(row.get("flags", "")).split(";") if flag and flag != "nan"]
-    warnings = automatic + [flag for flag in by_eye if flag]
     if row["status"] == "skipped":
         status = "skipped"
         st.error("Skipped: the data were not good enough to fit.")
