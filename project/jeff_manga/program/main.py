@@ -216,9 +216,12 @@ def save_result(row):
     if not isinstance(answer, str):
         answer = f"skipped ({row.get('flags', '')})".replace(";", "; ")
     summary = make_summary(row["plateifu"], f"{row['plateifu']}: {answer}")
-    for path in galaxy_file.parent.glob("*.png"):
-        if path != summary:
-            path.unlink()
+    #CHANGE: only when a new summary was made, so a missing figure set never
+    #deletes an earlier summary.
+    if summary:
+        for path in galaxy_file.parent.glob("*.png"):
+            if path != summary:
+                path.unlink()
     print(f"Saved to {RESULTS_FILE.relative_to(HERE)}, and {galaxy_file.relative_to(HERE)} "
           f"with {summary.name if summary else 'no figures'}")
 
