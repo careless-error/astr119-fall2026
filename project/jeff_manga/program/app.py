@@ -124,13 +124,14 @@ else:
 
 st.sidebar.divider()
 st.sidebar.subheader("A new galaxy")
-st.sidebar.caption("Picks the best spinning, tilted disk galaxy in the MaNGA "
-                   "catalog that has not been downloaded or saved yet.")
+st.sidebar.caption("Takes the next galaxy on a ranked list of MaNGA candidates "
+                   "(blue, tilted disks with no data-quality warnings, largest "
+                   "fiber bundles first) that has not been downloaded or saved yet.")
 if st.sidebar.button("Find a new galaxy", width="stretch"):
     st.session_state.candidate = main.pick_galaxy()
 candidate = st.session_state.get("candidate")
 if candidate:
-    st.sidebar.write(f"Best new galaxy: **{candidate}**")
+    st.sidebar.write(f"Next galaxy on the list: **{candidate}**")
     if st.sidebar.button("Download and analyze it", width="stretch"):
         analyze(candidate)
         st.session_state.candidate = None

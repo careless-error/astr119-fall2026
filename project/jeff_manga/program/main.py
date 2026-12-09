@@ -128,7 +128,8 @@ def select_galaxies(df, color_min, color_max, mass_min, mass_max):
 
 '''
 Blue galaxies from select_galaxies that are suitable for a rotation curve,
-best candidates first. Returns a DataFrame.
+ranked by IFU size (largest first), then by axis ratio closest to 0.5.
+Returns a DataFrame.
 '''
 def rotation_candidates(df, color_min=2, color_max=3.5, mass_min=9.5, mass_max=11):
     blue = select_galaxies(df, color_min, color_max, mass_min, mass_max)
@@ -469,22 +470,26 @@ Return the next plateifu to analyze, or None if there are none left.
 '''
 def pick_galaxy():
 
-    #rank the blue, tilted disks with good data, best first.
+    #rank the blue, tilted disks with no data-quality warnings.
     #CHANGE: read the FITS catalog instead of the CSV.
     drpall = load_catalog()
     candidates = rotation_candidates(drpall)
-    #CHANGE: the ranking terms are explained.
-    print(f"{len(drpall)} galaxies in the catalog; {len(candidates)} are blue "
-          "(gas-rich) disks, tilted enough to show rotation, with good data. They "
-          "are ranked by IFU size (how much of the galaxy MaNGA's fiber bundle "
-          "covers), then by axis ratio b/a near 0.5 (a tilt of about 60 degrees, "
-          "where rotation is easiest to measure).")
+    #CHANGE: says exactly what the cuts and the ranking are; the ranking is a
+    #rule of thumb, not a judgment of which galaxy is best.
+    print(textwrap.fill(f"{len(drpall)} galaxies in the catalog. {len(candidates)} pass the cuts "
+          "for this method: blue (gas-rich, so H-alpha can be measured), stars "
+          "weighing 10^9.5 to 10^11 Suns, tilted enough to show rotation but not "
+          "edge-on (axis ratio b/a 0.35 to 0.85), and no data-quality warnings. "
+          "They are ranked by IFU size (the number of fibers in MaNGA's bundle; "
+          "more fibers give more spaxels), then by b/a closest to 0.5 (a tilt of "
+          "about 60 degrees). This ranking is a simple rule, not a measure of "
+          "which galaxy is best.", 88))
 
     #skip galaxies that are already in the results file.
     #CHANGE: also skip galaxies already downloaded, so the pick is a new galaxy.
     done = load_done() | set(velocity_map.downloaded_galaxies())
     plateifu = next_galaxy(candidates, done)
-    print(f"Best new candidate: {plateifu}")
+    print(f"Next galaxy on the list not yet analyzed or downloaded: {plateifu}")
     return plateifu
 
 
