@@ -319,8 +319,10 @@ def plot_models(r_kpc, v_rot, v_rot_err, fit, plateifu):
     fig, ax = plt.subplots(figsize=(8, 6))
     ax.errorbar(r_kpc, v_rot, yerr=v_rot_err, fmt="o", ms=3, color="0.35",
                 ecolor="0.8", elinewidth=0.8, alpha=0.6, label="Measured")
-    ax.plot(r_model, v_model_disk, color="tab:red", lw=2.5, label="Stars only")
-    ax.plot(r_model, v_model_halo, color="tab:blue", lw=2.5, label="Stars + dark-matter halo")
+    ax.plot(r_model, v_model_disk, color="tab:red", lw=2.5,
+            label="Stars only (exponential disk)")
+    ax.plot(r_model, v_model_halo, color="tab:blue", lw=2.5,
+            label="Stars + pseudo-isothermal dark-matter halo")
     ax.plot(r_model, v_stars_part, color="tab:blue", lw=1.2, ls=":",
             label="   stars' share in that model")
     ax.plot(r_model, v_halo_part, color="tab:blue", lw=1.2, ls="--",

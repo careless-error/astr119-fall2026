@@ -364,14 +364,19 @@ def conclusion(fit):
     dbic = fit["delta_bic"]
     if dbic > 10:
         return ("Yes. The stars alone cannot explain how fast this galaxy's gas "
-                "orbits; adding a dark-matter halo fits far better.")
+                "orbits; adding a dark-matter halo (pseudo-isothermal model) fits "
+                "far better.")
     if dbic > 6:
-        return "Probably. Adding a dark-matter halo fits clearly better than the stars alone."
+        return ("Probably. Adding a dark-matter halo (pseudo-isothermal model) fits "
+                "clearly better than the stars alone.")
     if dbic > 2:
-        return "Possibly. Adding a dark-matter halo fits a little better than the stars alone."
+        return ("Possibly. Adding a dark-matter halo (pseudo-isothermal model) fits "
+                "a little better than the stars alone.")
     if dbic >= -2:
-        return "Cannot tell. The stars alone and stars plus a halo fit about equally well."
-    return "No. The stars alone explain the rotation; a dark-matter halo is not needed."
+        return ("Cannot tell. The stars alone and stars plus a dark-matter halo "
+                "(pseudo-isothermal model) fit about equally well.")
+    return ("No. The stars alone explain the rotation; a dark-matter halo "
+            "(pseudo-isothermal model) is not needed.")
 
 
 '''
@@ -616,6 +621,12 @@ EXPLAIN = {
         speed stays high instead, unseen mass must be there. We fit two models to
         the rotation curve, stars alone (their mass fixed by the catalog) and
         stars plus a dark-matter halo, and see which matches.
+
+        The stars are modelled as a thin exponential disk: a flat disk whose
+        density fades exponentially with distance from the centre. The dark
+        matter is modelled as a pseudo-isothermal halo: a sphere with a nearly
+        constant density in its centre (the core) that falls off as one over
+        distance squared farther out, rho(r) = rho0 / (1 + (r / r_c)^2).
         """,
     "checks": """
         The program also looks for signs that a fit is unreliable, such as a
