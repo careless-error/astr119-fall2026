@@ -203,12 +203,25 @@ def save_result(row):
     #CHANGE: also save this galaxy's row in its own folder, next to its figures.
     galaxy_file = velocity_map.galaxy_dir(row["plateifu"]) / "result.csv"
     pd.DataFrame([row]).to_csv(galaxy_file, index=False)
-    print(f"Saved to {RESULTS_FILE.relative_to(HERE)} and {galaxy_file.relative_to(HERE)}")
+
+    #CHANGE: one summary image with all the figures goes with the saved data;
+    #the separate figures are then deleted, so the folder holds just
+    #result.csv and summary_<plateifu>.png.
+    answer = row.get("conclusion")
+    if not isinstance(answer, str):
+        answer = f"skipped ({row.get('flags', '')})".replace(";", "; ")
+    summary = make_summary(row["plateifu"], f"{row['plateifu']}: {answer}")
+    for path in galaxy_file.parent.glob("*.png"):
+        if path != summary:
+            path.unlink()
+    print(f"Saved to {RESULTS_FILE.relative_to(HERE)}, and {galaxy_file.relative_to(HERE)} "
+          f"with {summary.name if summary else 'no figures'}")
 
 
 '''
 Ask whether to keep or discard this galaxy's results.
-Keep: append the row to RESULTS_FILE (and the galaxy's folder).
+Keep: append the row to RESULTS_FILE, and save the row and one summary
+image in the galaxy's folder (save_result).
 Discard: save nothing and delete this run's figures (the cube is kept).
 Returns True if the results were kept.
 '''
@@ -739,6 +752,51 @@ def combine_figures(title, names, plateifu):
 
 
 '''
+Make one image with all of a galaxy's figures, to keep with its saved result:
+the data figures (galaxy, spectrum, velocity map) in the top row and the fits
+(rotation curve, stars vs. halo) in the bottom row, with title (the galaxy ID
+and the answer) across the top. A skipped galaxy has fewer figures; only the
+ones that exist are used. Saved as galaxies/<plateifu>/summary_<plateifu>.png.
+Returns its path, or None if the galaxy has no figures.
+'''
+def make_summary(plateifu, title):
+    folder = velocity_map.GALAXY_DIR / plateifu
+    rows = [["reconstructed_image", "halpha_spectrum", "velocity_map"],
+            ["rotation_curve", "disk_vs_halo"]]
+    rows = [[plt.imread(folder / f"{name}_{plateifu}.png") for name in row
+             if (folder / f"{name}_{plateifu}.png").exists()] for row in rows]
+    rows = [row for row in rows if row]
+    if not rows:
+        return None
+
+    #every row is the same width; a row's height follows the shape of its
+    #figures, so nothing is stretched.
+    width = 18
+    ratios = [[image.shape[1] / image.shape[0] for image in row] for row in rows]
+    heights = [width / sum(row_ratios) for row_ratios in ratios]
+    title_height = 1.0
+    fig = plt.figure(figsize=(width, sum(heights) + title_height))
+
+    #CHANGE: the title gets its own strip above the figures, so it does not
+    #cover them.
+    subfigs = fig.subfigures(len(rows) + 1, 1, height_ratios=[title_height] + heights)
+    subfigs[0].text(0.5, 0.5, textwrap.fill(title, 110), ha="center", va="center",
+                    fontsize=15, fontweight="bold")
+    for subfig, images, row_ratios in zip(subfigs[1:], rows, ratios):
+        axes = subfig.subplots(1, len(images), squeeze=False,
+                               gridspec_kw={"width_ratios": row_ratios})[0]
+        for ax, image in zip(axes, images):
+            ax.imshow(image)
+            ax.axis("off")
+        subfig.subplots_adjust(left=0, right=1, bottom=0, top=1, wspace=0.02)
+
+    path = folder / f"summary_{plateifu}.png"
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+    return path
+
+
+'''
 Open one combined image (from combine_figures) in a window, print what each
 panel shows, and ask the QUESTION for each panel that has one.
 The window stays open while the program continues, so it can still be looked
@@ -1003,32 +1061,38 @@ def run(plateifu, say=print, review=None):
 
 if __name__ == "__main__":
 
-    #use the galaxy given on the command line, or ask which one to run.
-    #CHANGE: asks to choose a downloaded galaxy or find a new one.
-    if len(sys.argv) > 1:
-        plateifu = sys.argv[1]
-    else:
-        plateifu = choose_galaxy()
+    #use the galaxy given on the command line first, if there is one.
+    plateifu = sys.argv[1] if len(sys.argv) > 1 else None
 
-    #stop if every candidate is done.
-    if plateifu is None:
-        print("No galaxies left to analyze.")
-        sys.exit()
+    #CHANGE: after each galaxy, offer to analyze another one, so several can
+    #be done in one session.
+    while True:
 
-    #run the pipeline; record failures instead of crashing silently.
-    #save errors with status "error" so the galaxy is not picked again.
-    #removing its row from results.csv allows it to be run again.
-    try:
-        row = run(plateifu)
-    except Exception as err:
-        row = {"plateifu": plateifu, "date": date.today().isoformat(),
-               "status": "error", "flags": "", "notes": repr(err)}
+        #ask which galaxy to run (a downloaded one, or a new one from the catalog).
+        if plateifu is None:
+            plateifu = choose_galaxy()
+        if plateifu is None:
+            print("No galaxies left to analyze.")
+            break
 
-    #CHANGE: the results were already described in words during the run, so
-    #the row is not printed; only an error is reported.
-    if row["status"] == "error":
-        print(f"\nThe analysis stopped with an error: {row['notes']}")
+        #run the pipeline; record failures instead of crashing silently.
+        try:
+            row = run(plateifu)
+        except Exception as err:
+            row = {"plateifu": plateifu, "date": date.today().isoformat(),
+                   "status": "error", "flags": "", "notes": repr(err)}
 
-    #ask whether to keep the results (saved only if kept).
-    plt.close("all")
-    ask_keep_or_discard(row)
+        #the results were already described in words during the run, so the
+        #row is not printed; only an error is reported.
+        if row["status"] == "error":
+            print(f"\nThe analysis stopped with an error: {row['notes']}")
+
+        #ask whether to keep the results (saved only if kept).
+        plt.close("all")
+        ask_keep_or_discard(row)
+
+        #another galaxy? "y" goes back to the menu (which also lists this one).
+        answer = input("\nAnalyze another galaxy? [y/n]: ").strip().lower()
+        if answer not in ("y", "yes"):
+            break
+        plateifu = None

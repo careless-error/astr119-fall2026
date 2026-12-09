@@ -249,6 +249,10 @@ with analysis_tab:
     decision = st.session_state.get("decision")
     if decision:
         st.success(decision)
+        #after Keep, the separate figures are replaced by one summary image.
+        summary = velocity_map.GALAXY_DIR / plateifu / f"summary_{plateifu}.png"
+        if summary.exists():
+            st.image(str(summary))
     else:
         st.write("Keeping it adds it to the saved results, and this galaxy will not "
                  "be offered as a new galaxy again. Discarding deletes its figures; "
