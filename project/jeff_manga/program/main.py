@@ -291,7 +291,7 @@ def screen_velocity_map(x, y, v, ve):
 
     #1. enough valid spaxels to fit 7 parameters reliably.
     if len(v) < MIN_SPAXELS:
-        flags.append(f"a speed could be measured at only {len(v)} spots, and at "
+        flags.append(f"a speed could be measured in only {len(v)} spaxels, and at "
                      f"least {MIN_SPAXELS} are needed for a reliable fit")
 
     #2. is the galaxy rotating fast enough to measure? the rotation seen is
@@ -344,11 +344,11 @@ def screen_rotation_curve(r, v_rot, v_rot_err):
         flags.append(f"there are only {len(r)} orbital-speed measurements, and at "
                      f"least {MIN_CURVE_POINTS} are needed")
     if len(r) > 0 and r.max() < MIN_CURVE_RADIUS:
-        #CHANGE: in arcseconds on the sky instead of spaxels.
+        #CHANGE: in spaxels, with the size on the sky in arcseconds.
         arcsec = velocity_map.SPAXEL_ARCSEC
-        flags.append(f"the rotation curve only reaches {r.max() * arcsec:.1f} arcseconds "
-                     f"from the centre, and at least {MIN_CURVE_RADIUS * arcsec:.1f} are "
-                     "needed to see how the speed behaves far out")
+        flags.append(f"the rotation curve only reaches {r.max():.1f} spaxels "
+                     f"({r.max() * arcsec:.1f} arcseconds) from the centre, and at least "
+                     f"{MIN_CURVE_RADIUS} are needed to see how the speed behaves far out")
     return flags
 
 
@@ -437,11 +437,12 @@ def check_fit(fit):
     #(too high), or the errors are much larger than the scatter (too low).
     chi2_red = fit["halo_chi2_red"]
     if not CHI2_RED_LOW <= chi2_red <= CHI2_RED_HIGH:
-        #CHANGE: in words: the typical miss in units of the measurement error.
-        flags.append(f"the stars-plus-halo curve misses the points by about "
-                     f"{np.sqrt(chi2_red):.1f} times their measurement error on average; "
-                     f"a model that matches the data misses by about 1 "
-                     f"(between {np.sqrt(CHI2_RED_LOW):.1f} and {np.sqrt(CHI2_RED_HIGH):.1f})")
+        #CHANGE: says what reduced chi-squared means.
+        flags.append(f"the halo model's reduced chi-squared is {chi2_red:.2f}, outside "
+                     f"the range {CHI2_RED_LOW} to {CHI2_RED_HIGH} expected when a model "
+                     "matches the data (reduced chi-squared is the average squared miss "
+                     "in units of the measurement error, so about 1 means the curve "
+                     "misses the points by about their error bars)")
 
     #4. a different disk + halo solution fits about as well, so the best-fit
     #parameters are not unique. fit_models decides which solutions count
@@ -472,11 +473,12 @@ def pick_galaxy():
     #CHANGE: read the FITS catalog instead of the CSV.
     drpall = load_catalog()
     candidates = rotation_candidates(drpall)
-    #CHANGE: plain words for the ranking (IFU size, then b/a near 0.5).
+    #CHANGE: the ranking terms are explained.
     print(f"{len(drpall)} galaxies in the catalog; {len(candidates)} are blue "
           "(gas-rich) disks, tilted enough to show rotation, with good data. They "
-          "are ranked by how much of the galaxy MaNGA covers, then by how close the "
-          "tilt is to 60 degrees, where rotation is easiest to measure.")
+          "are ranked by IFU size (how much of the galaxy MaNGA's fiber bundle "
+          "covers), then by axis ratio b/a near 0.5 (a tilt of about 60 degrees, "
+          "where rotation is easiest to measure).")
 
     #skip galaxies that are already in the results file.
     #CHANGE: also skip galaxies already downloaded, so the pick is a new galaxy.
@@ -616,8 +618,10 @@ EXPLAIN = {
     "gas": """
         Hydrogen gas glows at one exact wavelength, called H-alpha. Gas moving
         toward us shifts that glow slightly bluer and gas moving away shifts it
-        redder (the Doppler effect). Measuring the shift at every spot gives a map
-        of how fast the gas is moving toward or away from us.
+        redder (the Doppler effect). MaNGA records a separate spectrum for each
+        small square of sky, called a spaxel (0.5 arcseconds across). Measuring the
+        shift in every spaxel gives a map of how fast the gas is moving toward or
+        away from us.
         """,
     "disk": """
         We only see the part of each orbit that points toward or away from us.
@@ -636,8 +640,9 @@ EXPLAIN = {
         density fades exponentially with distance from the centre. The dark
         matter is modelled as a pseudo-isothermal halo: a sphere with a nearly
         constant density in its centre (the core) that falls off as one over
-        distance squared farther out. The fit adjusts two numbers for the halo:
-        its central density and the size of its core.
+        distance squared farther out: rho(r) = rho0 / (1 + (r / r_c)^2), where r
+        is the distance from the centre, rho0 is the central density, and r_c is
+        the core radius. The fit adjusts rho0 and r_c.
         """,
     "checks": """
         The program also looks for signs that a fit is unreliable, such as a
@@ -659,8 +664,9 @@ CAPTION = {
         Red gas is moving away from us and blue gas toward us: the disk is spinning.
         """,
     "rotation_curve": """
-        Each dot is the orbital speed at one spot; the black curve is the fitted
-        spinning disk.
+        Each dot is the orbital speed in one spaxel. The black curve is the fitted
+        spinning disk, V_max tanh(r/h): the speed rises over a distance h from the
+        centre and levels off at a top speed V_max.
         """,
     "disk_vs_halo": """
         Red: the best the stars alone can do. Blue: stars plus a dark-matter halo.
@@ -959,7 +965,7 @@ def run(plateifu, say=print, review=None):
     if len(v) > 0:
         row.update(v_min=float(np.min(v)), v_max=float(np.max(v)), ve_median=float(np.median(ve)))
         found("How the gas is moving", f"""
-            Gas speeds measured at {len(v)} of the {v_map.size} spots, from
+            Gas speeds measured in {len(v)} of the {v_map.size} spaxels, from
             {-np.min(v):.0f} km/s toward us to {np.max(v):.0f} km/s away from us.
             """)
 
@@ -1045,11 +1051,13 @@ def run(plateifu, say=print, review=None):
         - At {fit['r_outer_kpc']:.0f} kpc from the centre, the stars alone would keep
           gas orbiting at {v_stars_last:.0f} km/s, but the gas orbits at about
           {v_both_last:.0f} km/s.
-        - Stars alone: {fit_quality(fit['disk_chi2_red'])} (on average
-          {np.sqrt(fit['disk_chi2_red']):.1f} times the measurement error away from
-          each point).
-        - Stars plus a halo: {fit_quality(fit['halo_chi2_red'])} (on average
-          {np.sqrt(fit['halo_chi2_red']):.1f} times the measurement error away).
+        - Stars alone: {fit_quality(fit['disk_chi2_red'])}, reduced chi-squared
+          {fit['disk_chi2_red']:.1f} (on average {np.sqrt(fit['disk_chi2_red']):.1f}
+          times the measurement error away from each point).
+        - Stars plus a halo: {fit_quality(fit['halo_chi2_red'])}, reduced chi-squared
+          {fit['halo_chi2_red']:.1f} (on average {np.sqrt(fit['halo_chi2_red']):.1f}
+          times the measurement error away). A reduced chi-squared near 1 means a
+          model matches the data to within the error bars.
         """)
     disk_vs_halo.plot_models(r_kpc, v_rot, v_rot_err, fit, plateifu)
     review_flags += show_combined("fits", ["rotation_curve", "disk_vs_halo"], plateifu, review)

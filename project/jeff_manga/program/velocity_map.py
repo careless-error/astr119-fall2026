@@ -507,7 +507,7 @@ def plot_halpha_spectrum(flux, wave, z, v, plateifu):
     if np.any(np.isfinite(passed)):
         row, col = np.unravel_index(np.nanargmax(passed), passed.shape)
         v_spaxel = v[row, col]
-        subtitle = (f"{plateifu}  ·  spot with the brightest H-alpha, gas moving "
+        subtitle = (f"{plateifu}  ·  spaxel with the brightest H-alpha, gas moving "
                     f"{v_spaxel:+.0f} km/s relative to the galaxy")
     else:
         if np.any(np.isfinite(line_height)):
@@ -515,7 +515,7 @@ def plot_halpha_spectrum(flux, wave, z, v, plateifu):
         else:
             row, col = line_height.shape[0] // 2, line_height.shape[1] // 2
         v_spaxel = 0.0
-        subtitle = (f"{plateifu}  ·  no spot has strong enough H-alpha; "
+        subtitle = (f"{plateifu}  ·  no spaxel has strong enough H-alpha; "
                     "lines drawn at the galaxy's own speed")
     spectrum = flux[:, row, col]
 
