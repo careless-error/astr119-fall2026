@@ -463,8 +463,8 @@ def conclusion(fit, flags=()):
     if flags:
         favoured = "stars plus a dark-matter halo" if dbic >= 0 else "the stars alone"
         return ("No reliable answer for this galaxy: there are warning signs that the "
-                "fits do not describe the data (listed under \"Can the fits be "
-                f"trusted?\"). Taken at face value, the BIC difference of {dbic:.0f} "
+                "fits do not describe the data (listed under \"Warning signs\"). "
+                f"Taken at face value, the BIC difference of {dbic:.0f} "
                 f"would favour {favoured}.")
     #CHANGE: each answer says how strongly the data support a halo (evidence
     #for or against the idea), not a yes/no verdict.
@@ -487,16 +487,25 @@ def conclusion(fit, flags=()):
 
 
 '''
-Explain how the answer from conclusion() was decided, with this galaxy's BIC
-difference. Returns text in the paragraph layout used by explain/to_markdown.
+Explain how the answer from conclusion() was decided (the BIC), with this
+galaxy's numbers. fit is the dict from disk_vs_halo.fit_models.
+Returns text in the paragraph layout used by explain/to_markdown.
 '''
 def how_decided(fit):
+    #CHANGE: says what the BIC does, with this galaxy's numbers. the halo
+    #model's extra charge is 2 ln(N): it has 3 adjustable numbers, stars-only 1.
+    penalty = 2 * np.log(fit["n_points"])
+    winner = "stars-plus-halo" if fit["delta_bic"] >= 0 else "stars-only"
     return f"""
-        Decided with the BIC, which compares how well the two models fit while
-        penalising the halo model for its two extra adjustable numbers. Here the
-        difference is {fit['delta_bic']:.0f} in favour of the
-        {'halo' if fit['delta_bic'] >= 0 else 'stars-alone'} model; above 10
-        counts as strong evidence.
+        How this was decided: for each model, every point's miss is measured in
+        error bars, squared, and added up. The stars-only curve totals
+        {fit['disk_chi2']:,.0f} and the stars-plus-halo curve totals
+        {fit['halo_chi2']:,.0f}. The halo model has two more adjustable numbers,
+        which always let it fit a little better, so it is charged {penalty:.0f}
+        extra for them (twice the natural log of the {fit['n_points']} points).
+        After that charge, the {winner} model's total is
+        {abs(fit['delta_bic']):,.0f} lower; a difference above 10 counts as
+        strong evidence. This comparison is called the BIC.
         """
 
 
@@ -753,17 +762,6 @@ EXPLAIN = {
         distance squared farther out: rho(r) = rho0 / (1 + (r / r_c)^2), where r
         is the distance from the centre, rho0 is the central density, and r_c is
         the core radius. The fit adjusts rho0 and r_c.
-        """,
-    "checks": """
-        The program also looks for signs that a fit is unreliable, such as a
-        fitted value stuck at the edge of its allowed range, or an uncertainty
-        larger than the value itself.
-
-        It also finds where each fitted curve misses the dots the most, on
-        average over a range of distances. Random scatter averages out over a
-        range, so a large average miss means the model has the wrong shape
-        there. These numbers are saved with each result, so galaxies our models
-        describe well can be told apart from ones that need a better model.
         """,
 }
 
@@ -1232,19 +1230,14 @@ def run(plateifu, say=print, review=None):
         explain(row["conclusion"], say)
         return row
 
-    # ---------- check the fits ----------
+    # ---------- automatic warning signs ----------
 
-    heading("Can the fits be trusted?", say)
-    explain(EXPLAIN["checks"], say)
+    #CHANGE: only shown when there are any (the yes/no questions already judged
+    #the fits). the largest misses are saved in the row but not printed.
     flags = review_flags + check_fit(fit)
-    misses = ("- " + describe_miss("Spinning-disk curve", *rotation_miss) + "\n"
-              "- " + describe_miss("Stars-plus-halo curve", *halo_miss) + "\n\n")
     if flags:
-        found("Can the fits be trusted?", misses +
-              "Warning signs found, so this result needs a closer look:\n\n" +
-              "\n".join(f"- {flag}" for flag in flags))
-    else:
-        found("Can the fits be trusted?", misses + "No warning signs.")
+        heading("Warning signs", say)
+        found("Warning signs", "\n".join(f"- {flag}" for flag in flags))
     row.update(status="needs review" if flags else "ok", flags=";".join(flags))
 
     #a direct answer, then how it was decided; the answer is saved in the row.

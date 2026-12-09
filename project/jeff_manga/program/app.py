@@ -297,11 +297,10 @@ with analysis_tab:
             stage_row["flags"] = "the halo model does not fit (judged by eye)"
             does_not_fit(stage_row, plateifu)
 
-    # ---------- can the fits be trusted? ----------
-    if fitted:
-        st.header("Can the fits be trusted?")
-        st.markdown(main.to_markdown(main.EXPLAIN["checks"]))
-        show_findings("Can the fits be trusted?", row)
+    # ---------- automatic warning signs (only if there are any) ----------
+    if fitted and row["findings"].get("Warning signs"):
+        st.header("Warning signs")
+        show_findings("Warning signs", row)
 
     # ---------- the answer, with the four key figures together ----------
     st.header("The answer")
