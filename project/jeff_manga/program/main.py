@@ -190,7 +190,7 @@ def next_galaxy(candidates, done):
 
 '''
 Append one dict (plateifu, status, parameters, chi2, flags, notes) to RESULTS_FILE.
-Earlier rows are kept. Rows can have different columns (a skipped galaxy has
+Earlier rows for other galaxies are kept; an earlier row for this galaxy is replaced. Rows can have different columns (a skipped galaxy has
 no fit values); missing values are left blank.
 '''
 def save_result(row):
@@ -198,7 +198,11 @@ def save_result(row):
     row = {key: value for key, value in row.items() if not isinstance(value, dict)}
     new = pd.DataFrame([row])
     if RESULTS_FILE.exists():
-        new = pd.concat([pd.read_csv(RESULTS_FILE), new], ignore_index=True)
+        #CHANGE: an earlier row for the same galaxy is replaced, not kept twice
+        #(so a galaxy can be re-run and kept again).
+        old = pd.read_csv(RESULTS_FILE, dtype={"plateifu": str})
+        old = old[old["plateifu"] != row["plateifu"]]
+        new = pd.concat([old, new], ignore_index=True)
     RESULTS_FILE.parent.mkdir(exist_ok=True)
     new.to_csv(RESULTS_FILE, index=False)
     #CHANGE: also save this galaxy's row in its own folder, next to its figures.
