@@ -322,11 +322,11 @@ def plot_models(r_kpc, v_rot, v_rot_err, fit, plateifu):
     ax.plot(r_model, v_model_disk, color="tab:red", lw=2.5,
             label="Stars only (exponential disk)")
     ax.plot(r_model, v_model_halo, color="tab:blue", lw=2.5,
-            label="Stars + pseudo-isothermal dark-matter halo")
+            label="Stars + halo (pseudo-isothermal)")
     ax.plot(r_model, v_stars_part, color="tab:blue", lw=1.2, ls=":",
-            label="   stars' share in that model")
+            label="   stars' part")
     ax.plot(r_model, v_halo_part, color="tab:blue", lw=1.2, ls="--",
-            label="   halo's share in that model")
+            label="   halo's part")
 
     #other disk + halo solutions that fit about equally well (nothing extra
     #is drawn for a clean fit).
@@ -342,11 +342,7 @@ def plot_models(r_kpc, v_rot, v_rot_err, fit, plateifu):
     ax.set_ylabel("Orbital speed (km/s)")
     ax.legend(loc="lower right", fontsize=10)
     from velocity_map import add_titles
-    add_titles(ax, "Can the stars alone explain the rotation?",
-               #CHANGE: a fact about the input, not a verdict (the plot is shown
-               #before the person is asked whether the fits look right).
-               f"{plateifu}  ·  stars' mass from the catalog: "
-               f"{fit['stellar_mass'] / 1e9:.0f} billion Suns")
+    add_titles(ax, "Stars-only vs. stars + halo fits")
 
     fig.savefig(figure_path("disk_vs_halo", plateifu), dpi=200)
     plt.close(fig)

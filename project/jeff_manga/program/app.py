@@ -255,13 +255,12 @@ with analysis_tab:
             if not warnings:
                 st.markdown(main.to_markdown(main.how_decided(row)))
             c = st.columns(3)
-            #CHANGE: reduced chi-squared, with what a good value is.
-            c[0].metric("Stars alone", main.fit_quality(row["disk_chi2_red"]),
-                        f"reduced chi-squared {row['disk_chi2_red']:.1f} (≈1 is a good match)",
-                        delta_color="off")
-            c[1].metric("Stars + dark-matter halo", main.fit_quality(row["halo_chi2_red"]),
-                        f"reduced chi-squared {row['halo_chi2_red']:.1f} (≈1 is a good match)",
-                        delta_color="off")
+            #CHANGE: the reduced chi-squared values, without a verdict in words
+            #(a verdict could contradict the answer to the fit question).
+            c[0].metric("Stars alone: reduced chi-squared", f"{row['disk_chi2_red']:.1f}",
+                        "≈1 is a good match", delta_color="off")
+            c[1].metric("Stars + halo: reduced chi-squared", f"{row['halo_chi2_red']:.1f}",
+                        "≈1 is a good match", delta_color="off")
             c[2].metric(f"Halo's share of the speed at {row['r_outer_kpc']:.0f} kpc",
                         f"{row['v_halo_outer']:.0f} km/s",
                         f"± {row['v_halo_outer_err']:.0f} km/s", delta_color="off")

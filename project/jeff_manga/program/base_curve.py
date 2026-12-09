@@ -168,19 +168,17 @@ def plot_rotation_curve(vf, best_par, r, v_rot, v_rot_err, plateifu, kpc_per_pix
 
     fig, ax = plt.subplots(figsize=(8, 6))
     ax.errorbar(r * to_kpc, v_rot, yerr=v_rot_err, fmt="o", ms=3, color="tab:blue",
-                ecolor="0.75", elinewidth=0.8, alpha=0.7, label="Measured (one point per spaxel)")
+                ecolor="0.75", elinewidth=0.8, alpha=0.7, label="Measured")
     ax.plot(r_model * to_kpc, v_model, color="black", lw=2,
-            label=r"Fitted spinning disk: $V_{max} \tanh(r/h)$")
+            label=r"Spinning-disk fit: $V_{max} \tanh(r/h)$")
     ax.axhline(0, color="0.6", lw=0.8)
     ax.set_xlabel("Distance from centre (kpc)")
     ax.set_xlim(0, None)
     ax.set_ylabel("Orbital speed (km/s)")
     ax.legend(loc="lower right")
 
-    #CHANGE: the subtitle states the fitted tilt and top speed.
     from velocity_map import add_titles
-    add_titles(ax, "How fast the gas orbits",
-               f"{plateifu}  ·  tilt {best_par[3]:.0f}°, top speed {best_par[4]:.0f} km/s")
+    add_titles(ax, "Rotation curve")
 
     fig.savefig(figure_path("rotation_curve", plateifu), dpi=200)
     plt.close(fig)

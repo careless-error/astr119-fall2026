@@ -716,21 +716,23 @@ EXPLAIN = {
 #what each figure shows (printed under it in the terminal, shown with it in the browser).
 CAPTION = {
     "reconstructed_image": """
-        Each spaxel's brightness, with all its wavelengths added together. The
+        Each spaxel's light, averaged over all wavelengths. The
         bright centre is the dense core of stars; the fainter oval around it is
         the disk, and its oval shape shows the disk is tilted.
         """,
     "halpha_spectrum": """
-        How bright the light from this spaxel is at each wavelength. The spikes
+        The light from the spaxel with the strongest H-alpha, at each wavelength
+        (the shaded band is shown enlarged in the lower panel). The spikes
         are light from glowing gas: H-alpha from hydrogen, with a nitrogen line
         ([N II]) on each side. The dashed lines mark where each spike would be
         if the gas moved at the speed the program measured, so spikes sitting
         on their lines mean the speed measurement worked.
         """,
     "velocity_map": """
-        One side of the disk is moving away from us and the other side toward
-        us, the pattern of a spinning disk. The program fits this pattern to find
-        the disk's centre and tilt.
+        Red is gas moving away from us and blue is gas moving toward us; grey
+        spaxels have H-alpha too weak to measure. One side of the disk moving away
+        and the other toward us is the pattern of a spinning disk. The program fits
+        this pattern to find the disk's centre and tilt.
         """,
     "rotation_curve": """
         Each dot is the orbital speed in one spaxel. The black curve is the fitted
@@ -748,9 +750,9 @@ CAPTION = {
 #CHANGE: one question about both fits, asked once after both fit plots are
 #shown and before anything says how good the fits are.
 FIT_QUESTION = """
-    Do the curves in both fit plots (the black curve in "How fast the gas
-    orbits" and the blue curve in "Can the stars alone explain the rotation?")
-    follow the dots at every distance? If either curve misses a whole range of
+    Do the curves in both fit plots (the black curve in "Rotation curve" and
+    the blue curve in "Stars-only vs. stars + halo fits") follow the dots at
+    every distance? If either curve misses a whole range of
     distances, the model does not describe this galaxy, and the answer cannot
     be trusted.
     """
@@ -946,18 +948,6 @@ def show_combined(title, names, plateifu, review):
 
 
 '''
-Describe a reduced chi-squared in words. About 1 means the model matches the
-data as well as the measurement errors allow; much larger means it misses.
-'''
-def fit_quality(chi2_red):
-    if chi2_red < 1.5:
-        return "matches the data well"
-    if chi2_red < 3:
-        return "matches the data reasonably"
-    return "misses the data"
-
-
-'''
 Run every step on one galaxy and return one row for the results file.
 Each part first explains what is being done, then says what was found, then
 shows its figures: one image of the data (galaxy, spectrum, velocity map) and
@@ -1078,7 +1068,9 @@ def run(plateifu, say=print, review=None):
     r_kpc, stellar_mass = disk_vs_halo.to_physical_units(r, z, mass_catalog)
     kpc_per_pixel = r_kpc[0] / r[0]
     found("The rotation curve", f"""
-        The disk is tilted {inc:.0f}° and its gas orbits at up to {v_top:.0f} km/s.
+        The fit finds the disk tilted {inc:.0f}° (the catalog's estimate from the
+        galaxy's oval shape was {row['inclination_guess']:.0f}°), with gas orbiting
+        at up to {v_top:.0f} km/s.
         That gives {len(r)} speed measurements out to {r_kpc.max():.0f} kpc from the
         centre.
         """)
@@ -1131,12 +1123,12 @@ def run(plateifu, say=print, review=None):
         - At {fit['r_outer_kpc']:.0f} kpc from the centre, the stars alone would keep
           gas orbiting at {v_stars_last:.0f} km/s, but the gas orbits at about
           {v_both_last:.0f} km/s.
-        - Stars alone: {fit_quality(fit['disk_chi2_red'])}, reduced chi-squared
-          {fit['disk_chi2_red']:.1f} (on average {np.sqrt(fit['disk_chi2_red']):.1f}
-          times the measurement error away from each point).
-        - Stars plus a halo: {fit_quality(fit['halo_chi2_red'])}, reduced chi-squared
-          {fit['halo_chi2_red']:.1f} (on average {np.sqrt(fit['halo_chi2_red']):.1f}
-          times the measurement error away). A reduced chi-squared near 1 means a
+        - Stars alone: reduced chi-squared {fit['disk_chi2_red']:.1f} (on average
+          {np.sqrt(fit['disk_chi2_red']):.1f} times the measurement error away from
+          each point).
+        - Stars plus a halo: reduced chi-squared {fit['halo_chi2_red']:.1f} (on
+          average {np.sqrt(fit['halo_chi2_red']):.1f} times the measurement error
+          away). A reduced chi-squared near 1 means a
           model matches the data to within the error bars.
         """)
 

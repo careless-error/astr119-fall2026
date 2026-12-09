@@ -89,13 +89,13 @@ def sky_extent(shape):
 
 
 '''
-Write a figure's title in bold with a smaller grey line under it (the galaxy
-ID and a short note), so every figure says what it shows and for which galaxy.
+Write a figure's title in bold, on the left.
+Inputs: ax, the plot; title, a short name for what the plot shows.
 '''
-def add_titles(ax, title, subtitle):
-    ax.set_title(title, loc="left", pad=22)
-    ax.text(0, 1.02, subtitle, transform=ax.transAxes, fontsize=10, color="0.4",
-            va="bottom")
+def add_titles(ax, title):
+    #CHANGE: no grey subtitle under the title any more: the axis labels, legend
+    #and caption say the rest.
+    ax.set_title(title, loc="left", pad=12)
 
 
 '''
@@ -426,12 +426,10 @@ def plot_velocity_map(v, ve, plateifu):
     )
     ax.set_xlabel("Distance from centre (arcsec)")
     ax.set_ylabel("Distance from centre (arcsec)")
-    add_titles(ax, "How the gas is moving",
-               f"{plateifu}  ·  grey: H-alpha too weak to measure")
+    add_titles(ax, "Gas velocity map (H-alpha)")
 
     colorbar = fig.colorbar(im, ax=ax)
-    colorbar.set_label("Velocity along our line of sight (km/s)\n"
-                       "blue = toward us          red = away from us")
+    colorbar.set_label("Line-of-sight velocity (km/s)")
 
     fig.savefig(figure_path("velocity_map", plateifu), dpi=200)
     plt.close(fig)
@@ -456,9 +454,10 @@ def plot_reconstructed_image(flux, plateifu):
                    extent=sky_extent(image.shape))
     ax.set_xlabel("Distance from centre (arcsec)")
     ax.set_ylabel("Distance from centre (arcsec)")
-    add_titles(ax, "What the galaxy looks like",
-               f"{plateifu}  ·  MaNGA light averaged over 3600-10300 Å")
-    fig.colorbar(im, ax=ax, label=r"Brightness ($10^{-17}$ erg s$^{-1}$ cm$^{-2}$ Å$^{-1}$)")
+    add_titles(ax, "Galaxy image")
+    #CHANGE: the image is the flux averaged over wavelength, so it is labelled
+    #as mean flux (it was labelled "brightness" with flux units).
+    fig.colorbar(im, ax=ax, label=r"Mean flux ($10^{-17}$ erg s$^{-1}$ cm$^{-2}$ Å$^{-1}$)")
 
     fig.savefig(figure_path("reconstructed_image", plateifu), dpi=200)
     plt.close(fig)
@@ -507,16 +506,12 @@ def plot_halpha_spectrum(flux, wave, z, v, plateifu):
     if np.any(np.isfinite(passed)):
         row, col = np.unravel_index(np.nanargmax(passed), passed.shape)
         v_spaxel = v[row, col]
-        subtitle = (f"{plateifu}  ·  spaxel with the brightest H-alpha, gas moving "
-                    f"{v_spaxel:+.0f} km/s relative to the galaxy")
     else:
         if np.any(np.isfinite(line_height)):
             row, col = np.unravel_index(np.nanargmax(line_height), line_height.shape)
         else:
             row, col = line_height.shape[0] // 2, line_height.shape[1] // 2
         v_spaxel = 0.0
-        subtitle = (f"{plateifu}  ·  no spaxel has strong enough H-alpha; "
-                    "lines drawn at the galaxy's own speed")
     spectrum = flux[:, row, col]
 
     #CHANGE: shift the expected lines by this spaxel's velocity,
@@ -537,7 +532,7 @@ def plot_halpha_spectrum(flux, wave, z, v, plateifu):
     axes[0].set_xlabel("Observed wavelength (Å)")
     axes[0].set_ylabel(flux_label)
     axes[0].legend(loc="upper right")
-    add_titles(axes[0], "The light from one spaxel in the galaxy", subtitle)
+    add_titles(axes[0], "Spectrum of one spaxel")
 
     #zoom on H-alpha: the dashed lines are where the three lines should be
     #for the measured velocity (they share the gas's velocity, so all three
@@ -557,7 +552,7 @@ def plot_halpha_spectrum(flux, wave, z, v, plateifu):
     axes[1].set_ylim(zoom_flux.min() - pad, top + pad)
     axes[1].set_xlabel("Observed wavelength (Å)")
     axes[1].set_ylabel(flux_label)
-    axes[1].set_title("Zoom on H-alpha and the two nitrogen [N II] lines", loc="left")
+    axes[1].set_title("H-alpha and [N II] lines", loc="left")
 
     fig.tight_layout()
     fig.savefig(figure_path("halpha_spectrum", plateifu), dpi=200)
