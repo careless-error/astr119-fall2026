@@ -344,7 +344,7 @@ def plot_models(r_kpc, v_rot, v_rot_err, fit, plateifu):
     from velocity_map import add_titles
     add_titles(ax, "Can the stars alone explain the rotation?",
                f"{plateifu}  ·  BIC difference {fit['delta_bic']:.0f} "
-               "(above 10: the halo model is strongly preferred)")
+               "(above 10: strong evidence for the halo model)")
 
     fig.savefig(figure_path("disk_vs_halo", plateifu), dpi=200)
     plt.close(fig)

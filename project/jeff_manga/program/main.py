@@ -344,9 +344,11 @@ def screen_rotation_curve(r, v_rot, v_rot_err):
         flags.append(f"there are only {len(r)} orbital-speed measurements, and at "
                      f"least {MIN_CURVE_POINTS} are needed")
     if len(r) > 0 and r.max() < MIN_CURVE_RADIUS:
-        flags.append(f"the rotation curve only reaches {r.max():.1f} spaxels from the "
-                     f"centre, and at least {MIN_CURVE_RADIUS} are needed to see how "
-                     "the speed behaves far out")
+        #CHANGE: in arcseconds on the sky instead of spaxels.
+        arcsec = velocity_map.SPAXEL_ARCSEC
+        flags.append(f"the rotation curve only reaches {r.max() * arcsec:.1f} arcseconds "
+                     f"from the centre, and at least {MIN_CURVE_RADIUS * arcsec:.1f} are "
+                     "needed to see how the speed behaves far out")
     return flags
 
 
@@ -362,21 +364,24 @@ fit is the dict from disk_vs_halo.fit_models. Returns a string.
 '''
 def conclusion(fit):
     dbic = fit["delta_bic"]
+    #CHANGE: each answer says how strongly the data support a halo (evidence
+    #for or against the idea), not a yes/no verdict.
     if dbic > 10:
-        return ("Yes. The stars alone cannot explain how fast this galaxy's gas "
-                "orbits; adding a dark-matter halo (pseudo-isothermal model) fits "
-                "far better.")
+        return ("The data strongly support a dark-matter halo. The stars alone "
+                "cannot explain how fast this galaxy's gas orbits; adding a halo "
+                "(pseudo-isothermal model) fits far better.")
     if dbic > 6:
-        return ("Probably. Adding a dark-matter halo (pseudo-isothermal model) fits "
-                "clearly better than the stars alone.")
+        return ("The data support a dark-matter halo. Adding a halo "
+                "(pseudo-isothermal model) fits clearly better than the stars alone.")
     if dbic > 2:
-        return ("Possibly. Adding a dark-matter halo (pseudo-isothermal model) fits "
-                "a little better than the stars alone.")
+        return ("The data weakly support a dark-matter halo. Adding a halo "
+                "(pseudo-isothermal model) fits only a little better than the stars alone.")
     if dbic >= -2:
-        return ("Cannot tell. The stars alone and stars plus a dark-matter halo "
-                "(pseudo-isothermal model) fit about equally well.")
-    return ("No. The stars alone explain the rotation; a dark-matter halo "
-            "(pseudo-isothermal model) is not needed.")
+        return ("The data cannot tell. The stars alone and stars plus a dark-matter "
+                "halo (pseudo-isothermal model) fit about equally well.")
+    return ("The data do not support a dark-matter halo. The stars alone match the "
+            "rotation, and adding a halo (pseudo-isothermal model) improves the fit "
+            "too little to justify it.")
 
 
 '''
@@ -388,8 +393,8 @@ def how_decided(fit):
         Decided with the BIC, which compares how well the two models fit while
         penalising the halo model for its two extra adjustable numbers. Here the
         difference is {fit['delta_bic']:.0f} in favour of the
-        {'halo' if fit['delta_bic'] >= 0 else 'stars-alone'} model; above 10 is
-        decisive.
+        {'halo' if fit['delta_bic'] >= 0 else 'stars-alone'} model; above 10
+        counts as strong evidence.
         """
 
 
@@ -432,9 +437,11 @@ def check_fit(fit):
     #(too high), or the errors are much larger than the scatter (too low).
     chi2_red = fit["halo_chi2_red"]
     if not CHI2_RED_LOW <= chi2_red <= CHI2_RED_HIGH:
-        flags.append(f"the halo model's reduced chi-squared is {chi2_red:.2f}, outside "
-                     f"the range {CHI2_RED_LOW} to {CHI2_RED_HIGH} expected when a model "
-                     "matches the data")
+        #CHANGE: in words: the typical miss in units of the measurement error.
+        flags.append(f"the stars-plus-halo curve misses the points by about "
+                     f"{np.sqrt(chi2_red):.1f} times their measurement error on average; "
+                     f"a model that matches the data misses by about 1 "
+                     f"(between {np.sqrt(CHI2_RED_LOW):.1f} and {np.sqrt(CHI2_RED_HIGH):.1f})")
 
     #4. a different disk + halo solution fits about as well, so the best-fit
     #parameters are not unique. fit_models decides which solutions count
@@ -465,8 +472,11 @@ def pick_galaxy():
     #CHANGE: read the FITS catalog instead of the CSV.
     drpall = load_catalog()
     candidates = rotation_candidates(drpall)
-    print(f"{len(drpall)} galaxies in the catalog; {len(candidates)} are blue, "
-          "tilted disks with good data (ranked by IFU size, then b/a near 0.5).")
+    #CHANGE: plain words for the ranking (IFU size, then b/a near 0.5).
+    print(f"{len(drpall)} galaxies in the catalog; {len(candidates)} are blue "
+          "(gas-rich) disks, tilted enough to show rotation, with good data. They "
+          "are ranked by how much of the galaxy MaNGA covers, then by how close the "
+          "tilt is to 60 degrees, where rotation is easiest to measure.")
 
     #skip galaxies that are already in the results file.
     #CHANGE: also skip galaxies already downloaded, so the pick is a new galaxy.
@@ -593,8 +603,8 @@ EXPLAIN = {
         Does a galaxy need dark matter? This program measures how fast the gas in
         a MaNGA galaxy orbits at each distance from the centre, and tests whether
         the gravity of the galaxy's stars alone can explain those speeds. If the
-        gas orbits faster than the stars can account for, something unseen must
-        be adding gravity. A dark-matter halo, a large cloud of invisible mass
+        gas orbits faster than the stars can account for, that is evidence that
+        something unseen is adding gravity. A dark-matter halo, a large cloud of invisible mass
         surrounding the galaxy, is one plausible explanation, so the program also
         tests whether stars plus a halo match the measured speeds.
         """,
@@ -618,7 +628,7 @@ EXPLAIN = {
     "halo": """
         If the stars were the only mass, the orbital speed would drop off past the
         bright inner disk, because there is little extra mass farther out. If the
-        speed stays high instead, unseen mass must be there. We fit two models to
+        speed stays high instead, that points to unseen mass farther out. We fit two models to
         the rotation curve, stars alone (their mass fixed by the catalog) and
         stars plus a dark-matter halo, and see which matches.
 
@@ -626,7 +636,8 @@ EXPLAIN = {
         density fades exponentially with distance from the centre. The dark
         matter is modelled as a pseudo-isothermal halo: a sphere with a nearly
         constant density in its centre (the core) that falls off as one over
-        distance squared farther out, rho(r) = rho0 / (1 + (r / r_c)^2).
+        distance squared farther out. The fit adjusts two numbers for the halo:
+        its central density and the size of its core.
         """,
     "checks": """
         The program also looks for signs that a fit is unreliable, such as a
@@ -666,7 +677,7 @@ QUESTION = {
         """,
     "disk_vs_halo": """
         Does the blue curve follow the dots at every distance? If not, do not
-        trust the answer.
+        trust the result.
         """,
 }
 
