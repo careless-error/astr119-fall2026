@@ -42,38 +42,16 @@ def downloaded_galaxies():
 
 '''
 Run the full analysis on one galaxy (downloading its cube first if needed).
-The text main.run would print is collected instead of printed, and is split
-into its sections ("The galaxy", "How the gas is moving", ...) so each can be
-shown next to its figures. Everything is stored in st.session_state, which
+main.run keeps what it found in each part in row["findings"], so the printed
+messages are not needed here. Everything is stored in st.session_state, which
 keeps it while the page redraws after each click.
 '''
 def analyze(plateifu):
-    lines = []
     with st.spinner(f"Analyzing {plateifu}. A new galaxy first downloads its "
                     "data cube (100-200 MB), which can take a minute or two ..."):
-        row = main.run(plateifu, say=lines.append, review=lambda *args: None)
-    st.session_state.result = {"plateifu": plateifu, "row": row,
-                               "sections": split_into_sections(lines)}
+        row = main.run(plateifu, say=lambda *args: None, review=lambda *args: None)
+    st.session_state.result = {"plateifu": plateifu, "row": row}
     st.session_state.decision = None
-
-
-'''
-Turn the lines printed by main.run into {section title: [paragraphs]}.
-A section starts at a heading (a title followed by a line of dashes, made by
-main.heading); each paragraph is turned back into one unwrapped line of text.
-'''
-def split_into_sections(lines):
-    sections, title = {}, "intro"
-    for text in lines:
-        parts = text.strip("\n").split("\n")
-        if len(parts) == 2 and set(parts[1]) == {"-"}:
-            title = parts[0]
-            sections[title] = []
-            continue
-        paragraph = " ".join(part.strip() for part in parts).strip()
-        if paragraph and not paragraph.startswith("==="):
-            sections.setdefault(title, []).append(paragraph)
-    return sections
 
 
 '''
@@ -85,7 +63,7 @@ def figure(name, plateifu, caption=True):
     if path.exists():
         st.image(str(path))
         if caption:
-            st.caption(" ".join(main.CAPTION[name].split()))
+            st.caption(main.to_markdown(main.CAPTION[name]))
 
 
 '''
@@ -105,15 +83,15 @@ def fit_question(name, plateifu):
 
 '''
 Show one part of the analysis: the explanation of what is being done
-(main.EXPLAIN), then what was found for this galaxy (the paragraphs main.run
-wrote under the same heading). The figures are added after this.
+(main.EXPLAIN), then what was found for this galaxy (row["findings"], written
+by main.run under the same title). The figures are added after this.
 '''
-def section(title, explain_key, sections):
+def section(title, explain_key, row):
     st.header(title)
-    st.markdown(" ".join(main.EXPLAIN[explain_key].split()))
-    #the first paragraph main.run wrote is the same explanation; the rest are findings.
-    for paragraph in sections.get(title, [])[1:]:
-        st.info(paragraph)
+    st.markdown(main.to_markdown(main.EXPLAIN[explain_key]))
+    text = row.get("findings", {}).get(title)
+    if text:
+        st.info("**For this galaxy:**\n\n" + main.to_markdown(text))
 
 
 # ========== sidebar: choosing a galaxy ==========
@@ -179,24 +157,24 @@ with analysis_tab:
     #before any galaxy is analyzed: say what the project is about.
     if result is None:
         st.title("Does this galaxy need dark matter?")
-        st.markdown(" ".join(main.EXPLAIN["intro"].split()))
+        st.markdown(main.to_markdown(main.EXPLAIN["intro"]))
         st.markdown("Choose a galaxy on the left and press **Analyze this galaxy**.")
         st.stop()
 
-    plateifu, row, sections = result["plateifu"], result["row"], result["sections"]
+    plateifu, row = result["plateifu"], result["row"]
     fitted = "delta_bic" in row
     st.title(f"Does galaxy {plateifu} need dark matter?")
-    st.markdown(" ".join(main.EXPLAIN["intro"].split()))
+    st.markdown(main.to_markdown(main.EXPLAIN["intro"]))
 
     # ---------- each part: explanation, findings, then figures ----------
     by_eye = []
 
-    section("The galaxy", "galaxy", sections)
+    section("The galaxy", "galaxy", row)
     left, _ = st.columns([1, 1])
     with left:
         figure("reconstructed_image", plateifu)
 
-    section("How the gas is moving", "gas", sections)
+    section("How the gas is moving", "gas", row)
     left, right = st.columns([3, 2])
     with left:
         figure("halpha_spectrum", plateifu)
@@ -204,14 +182,14 @@ with analysis_tab:
         figure("velocity_map", plateifu)
 
     if "inclination" in row:
-        section("The rotation curve", "disk", sections)
+        section("The rotation curve", "disk", row)
         left, _ = st.columns([3, 2])
         with left:
             figure("rotation_curve", plateifu)
             by_eye.append(fit_question("rotation_curve", plateifu))
 
     if fitted:
-        section("Stars alone, or stars plus dark matter?", "halo", sections)
+        section("Stars alone, or stars plus dark matter?", "halo", row)
         left, _ = st.columns([3, 2])
         with left:
             figure("disk_vs_halo", plateifu)
@@ -221,9 +199,8 @@ with analysis_tab:
     st.header("The answer")
     with st.container(border=True):
         if fitted:
-            short_answer, _, detail = row["conclusion"].partition(" (")
-            st.subheader(short_answer)
-            st.caption("(" + detail)
+            st.subheader(row["conclusion"])
+            st.markdown(main.to_markdown(main.how_decided(row)))
             c = st.columns(3)
             c[0].metric("Stars alone", main.fit_quality(row["disk_chi2_red"]),
                         f"reduced chi-squared {row['disk_chi2_red']:.1f}", delta_color="off")
@@ -249,7 +226,7 @@ with analysis_tab:
 
     # ---------- can the fits be trusted? ----------
     st.header("Can the fits be trusted?")
-    st.markdown(" ".join(main.EXPLAIN["checks"].split()))
+    st.markdown(main.to_markdown(main.EXPLAIN["checks"]))
     automatic = [flag for flag in str(row.get("flags", "")).split(";") if flag and flag != "nan"]
     warnings = automatic + [flag for flag in by_eye if flag]
     if row["status"] == "skipped":
