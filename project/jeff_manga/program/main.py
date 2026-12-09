@@ -582,10 +582,10 @@ def other_galaxy_files():
     for path in sorted(velocity_map.CUBE_DIR.glob("manga-*-LOGCUBE.fits*")):
         if not path.name.startswith(f"manga-{FIRST_GALAXY}-"):
             files.append(path)
-    #CHANGE: figures are in each galaxy's folder. kept result.csv files are
-    #not deleted (they are the saved results).
+    #CHANGE: figures are in each galaxy's folder. kept results (result.csv
+    #and the summary image) are not deleted.
     for path in sorted(velocity_map.GALAXY_DIR.glob("*/*.png")):
-        if path.parent.name != FIRST_GALAXY:
+        if path.parent.name != FIRST_GALAXY and not path.name.startswith("summary_"):
             files.append(path)
     return files
 
@@ -601,11 +601,15 @@ def remove_empty_galaxy_folders():
 
 '''
 Delete one galaxy's figures (the .png files in galaxies/<plateifu>/), and its
-folder if nothing else is left in it. A kept result.csv is not deleted.
+folder if nothing else is left in it. A kept result (result.csv and its
+summary image) is not deleted.
 '''
 def delete_figures(plateifu):
+    #CHANGE: the summary image belongs to a kept result, so it is not deleted
+    #(discarding a re-run of a kept galaxy used to delete it).
     for path in (velocity_map.GALAXY_DIR / plateifu).glob("*.png"):
-        path.unlink()
+        if not path.name.startswith("summary_"):
+            path.unlink()
     remove_empty_galaxy_folders()
 
 
