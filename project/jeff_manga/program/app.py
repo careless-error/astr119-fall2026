@@ -16,10 +16,15 @@ and finally the checks and the choice to keep or discard the result.
 import sys
 sys.dont_write_bytecode = True
 
+#pyarrow (used by pandas and Streamlit for tables) has its own memory
+#allocator, mimalloc, which crashed Streamlit (the whole server closed) on the
+#first table made after a click. this makes pyarrow use the system's allocator.
+#it must be set before pyarrow is loaded, so it comes before every other import.
+import os
+os.environ["ARROW_DEFAULT_MEMORY_POOL"] = "system"
+
 import matplotlib
 matplotlib.use("Agg")   #figures are only saved to files here, never opened in windows
-
-import os
 
 import pandas as pd
 import streamlit as st
